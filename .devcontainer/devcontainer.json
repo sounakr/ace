@@ -1,0 +1,62 @@
+// For format details, see https://aka.ms/devcontainer.json. For config options, see the
+// README at: https://github.com/devcontainers/templates/tree/main/src/cpp
+// 
+// ***************************************************************************************
+// Instructions
+// 1. execute the following command in a terminal outside of IDEs
+//
+//    cd <work_dir>
+//    git clone git@github.com:AkashXcloud/akashxdb.git
+//
+// 2. start VScode, under "File" menu, click "Open Folder...", 
+//    navigate to <work_dir>/akashxdb, click "Open"
+//    a prompt window will pop up, click "Reopen in Container"
+//
+// 3. to open BE project, once container is opened, from a Terminal:
+//    (if any window pops up to recommended extensions, click "Install")
+//    cd ./be
+//    code .
+//
+// 4. once a new VScode window is opened for BE project, from the bottom bar of the window,
+//    click the first tool icon to Select a preset configure for be (Debug, or Release),
+//    then click the "Build" with gear icon, to start building the selected target(BE)
+// ***************************************************************************************
+//
+{
+      "name": "AkashxDB Development",
+      "image": "starrocks/dev-env-ubuntu:3.4-latest",
+      "postCreateCommand": " apt-get update && apt-get install -y wget && bash /workspaces/${localWorkspaceFolderBasename}/.devcontainer/setup.sh && java -version",
+      "customizations": {
+            "jetbrains": {
+                  "backend": "IntelliJ"
+            }
+      },
+      "forwardPorts": [
+            //FE ports
+            8030,
+            8080,
+            9020,
+            9030,
+            //BE ports
+            8040,
+            8060,
+            9050,
+            9060,
+            9070,
+            //CN ports
+            8041,
+            8061,
+            9051,
+            9061,
+            9071
+      ],
+      "containerEnv": {
+            "STARROCKS_HOME": "/workspaces/akashxdb",
+            "CONF_DIR": "/workspaces/akashxdb/conf",
+            "LOG_DIR": "/workspaces/akashxdb/log",
+            "PID_DIR": "/workspaces/akashxdb/bin",
+            "STARROCKS_GCC_HOME": "/usr",
+            "PYTHON": "/bin/python3"
+      },
+      "remoteUser": "root"
+}
