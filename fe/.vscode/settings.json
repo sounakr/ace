@@ -1,0 +1,56 @@
+{
+    "git.openRepositoryInParentFolders": "always",
+    "redhat.telemetry.enabled": false,
+    "maven.terminal.favorites": [
+      {
+            "command": "clean install",
+            "debug": false
+      },
+      {
+            "command": "spring-boot:run -Dcompile.skip=true -Dspring-boot.run.jvmArguments=\"-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=8000\""
+      }
+     ],
+    "maven.terminal.customEnv": [
+          {
+                "environmentVariable": "JAVA_HOME",
+                "value": "/usr/lib/jvm/java-22-openjdk"
+          }
+    ],
+    "java.compile.nullAnalysis.mode": "automatic",
+    "java.debug.settings.onBuildFailureProceed": true,
+    "java.project.sourcePaths": [
+      "fe-core"
+    ],
+    "maven.terminal.useJavaHome": true,
+    "maven.explorer.projectName": "${project.artifactId}",
+    "maven.pomfile.autoUpdateEffectivePOM": true,
+    "maven.projectOpenBehavior": "Add to Workspace",
+    "maven.view": "hierarchical",
+    "java.maven.downloadSources": true,
+    "java.jdt.ls.java.home": "/usr/lib/jvm/java-22-openjdk",
+    "java.dependency.packagePresentation": "hierarchical",
+    "java.debug.settings.console": "internalConsole",
+    "maven.executable.options": "-DskipTests -Dcheckstyle.skip",
+    "maven.showInExplorerContextMenu": true,
+    "maven.excludedFolders": [
+          "**/.*",
+          "**/node_modules",
+          "**/target",
+          "**/bin"
+    ],
+    "maven.dependency.enableConflictDiagnostics": true,
+    "java.debug.settings.hotCodeReplace": "auto",
+    "java.configuration.updateBuildConfiguration": "interactive",
+    "java.jdt.ls.vmargs": "-XX:+UseParallelGC -XX:GCTimeRatio=4 -XX:AdaptiveSizePolicyWeight=90 -Dsun.zip.disableMemoryMapping=true -Xmx2G -Xms100m -Xlog:disable",
+
+    "java.project.referencedLibraries": {
+    "include": [
+     ],
+    "exclude": [
+      "${workspaceFolder}/fe-core/target/lib/log4j-slf4j2-impl-2.23.1.jar"
+     ],
+    "sources": {
+     }
+    },
+    "terminal.integrated.scrollback": 10000
+}

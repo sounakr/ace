@@ -1,0 +1,48 @@
+{
+    "cmake.allowCommentsInPresetsFile": true,
+    "cmake.configureEnvironment": {
+        "CMAKE_CXX_COMPILER_LAUNCHER": "ccache",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+        "CMAKE_CXX_FLAGS_DEBUG": "-g"
+    },
+    "cmake.buildEnvironment": {
+        "CMAKE_CXX_COMPILER_LAUNCHER": "ccache",
+        "CMAKE_CXX_FLAGS_DEBUG": "-g",
+        "STARROCKS_GCC_HOME": "/",
+    },
+    "cmake.configureArgs": [
+        "-DCMAKE_CXX_COMPILER_LAUNCHER=ccache",
+        "-DSTARROCKS_HOME=/workspaces/akashxdb",
+        "-DSTARLET_INSTALL_DIR=/var/local/thirdparty/installed/starlet",
+        "-DMAKE_TEST=OFF",
+        "-DWITH_GCOV=OFF",
+        "-DUSE_AVX2=ON",
+        "-DUSE_AVX512=OFF",
+        "-DUSE_SSE4_2=ON",
+        "-DWITH_BENCH=OFF",
+        "-DWITH_COMPRESS=",
+        "-DWITH_STARCACHE=ON",
+        "-DUSE_STAROS=OFF",
+        "-DSTARROCKS_THIRDPARTY=/var/local/thirdparty"
+    ],
+    "cmake.allowUnsupportedPresetsVersions": true,
+    "cmake.setBuildTypeOnMultiConfig": true,
+    "cmake.useCMakePresets": "always",
+    "terminal.integrated.automationProfile.linux": {
+        "path": "bash"
+    },
+    "cmake.environment": {
+        "STARROCKS_GCC_HOME": "/"
+    },
+    "git.openRepositoryInParentFolders": "always",
+    "cmake.options.statusBarVisibility": "visible",
+    "cmake.parallelJobs": 0,
+    "cmake.buildArgs": ["-j 4"],
+    "clangd.path": "/usr/bin/clangd",
+    "clangd.arguments": [
+        "--compile-commands-dir=${workspaceFolder}/build/Debug",
+        "--completion-style=detailed",
+        "--header-insertion=never"
+    ],
+    "terminal.integrated.scrollback": 10000
+}

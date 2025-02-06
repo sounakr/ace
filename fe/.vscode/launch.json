@@ -1,0 +1,40 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "type": "java",
+            "name": "FE:Attach and Debug",
+            "request": "attach",
+            "hostName": "localhost",
+            "port": 8000,
+            "preLaunchTask": "pre-setup",
+            "sourcePaths": [
+                "${workspaceFolder}/fe-core/src/main/java"
+            ]
+        },
+        {
+            "type": "java",
+            "name": "FE:Run and Debug",
+            "request": "launch",
+            "preLaunchTask": "pre-setup",
+            "mainClass": "com.starrocks.StarRocksFE",
+            "cwd": "${workspaceFolder}/fe-core",
+            "classPaths": [
+                "${workspaceFolder}/fe-core/target/classes",
+                "${workspaceFolder}/fe-core/target/lib/*",
+                "${workspaceFolder}/fe-core/target/test-classes",
+                "${workspaceFolder}/fe-core/target/test-dependency/*",
+                "${workspaceFolder}/fe-core/target/dependency/*",
+                "!${workspaceFolder}/fe-core/target/lib/log4j-slf4j2-impl-2.23.1.jar"
+            ],
+            "envFile": "${workspaceFolder}/env",
+            "sourcePaths": [
+                "${workspaceFolder}/fe-core/src/main/java"
+            ],
+            "env": {
+                "JAVA_HOME": "/usr/lib/jvm/java-22-openjdk",
+                "STARROCKS_VERSION": "3.1"
+            }
+        }
+    ]
+}

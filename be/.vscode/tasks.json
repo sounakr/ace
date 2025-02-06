@@ -1,0 +1,10 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label":"pre-setup",
+            "type": "shell",
+            "command": "/workspaces/akashxdb/setup.sh 2>/dev/null"
+        }
+    ]
+}
