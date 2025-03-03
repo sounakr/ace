@@ -1,0 +1,97 @@
+name: CI/CD Pipeline
+# on: workflow_dispatch # this is temp
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+
+concurrency:
+  group: ${{ github.event.number }}
+  cancel-in-progress: true
+
+jobs:
+  filter-paths:
+    runs-on: ubuntu-latest
+    name: Filter Paths
+    outputs:
+      be_changed: ${{ steps.path-filter.outputs.be }}
+      fe_changed: ${{ steps.path-filter.outputs.fe }}
+    steps:
+      - uses: dorny/paths-filter@v3
+        id: path-filter
+        with:
+          # come back and re-define these filters based on runs
+          filters: |
+            be:
+              - 'be/!(test)**'
+              - 'gensrc/**'
+              - 'run-be-ut.sh'
+              - 'build.sh'
+              - 'thirdparty/**'
+              - 'docker/dockerfiles/dev-env/dev-env.Dockerfile'
+              - 'be/test/**'
+            fe:
+              - 'fe/!(**/test/**)**'
+              - 'gensrc/**'
+              - 'java-extensions/**'
+              - 'build.sh'
+              - 'fe/**/test/**'
+              - 'run-fe-ut.sh'
+              - '**.java'
+              - 'java-extensions/**'
+              - '**/pom.xml'
+            thirdparty:
+              - 'thirdparty/**'
+              - 'docker/dockerfiles/dev-env/dev-env.Dockerfile'
+
+  check-formatting:
+    runs-on: ubuntu-latest
+    name: Check Formatting
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: BRANCH INFO
+        id: branch
+        run: |
+          echo ${{github.base_ref}}
+          echo "branch=${{github.base_ref}}" >> $GITHUB_OUTPUT
+
+      - name: Checkout PR
+        run: |
+          BRANCH=${{steps.branch.outputs.branch}}
+          git config --global user.name "wanpengfei-git";
+          git config --global user.email "wanpengfei91@163.com";
+          git checkout $BRANCH;
+          git pull;
+          BRANCH_NAME="${BRANCH}-${PR_NUMBER}";
+          git fetch origin pull/${PR_NUMBER}/head:${BRANCH_NAME};
+          git checkout $BRANCH_NAME;
+          git checkout -b merge_pr;
+          git merge --squash --no-edit ${BRANCH} || (echo "::error::Merge conflict, please check." && exit -1);
+
+      - name: Run Clang-Format
+        run: |
+          export PATH=/var/lib/llvm/bin:$PATH
+          bash build-support/check-format.sh
+
+      - name: Copy checkstyle files
+        if: needs.fe-checker.outputs.java_filter == 'true'
+        run: |
+          cp fe/checkstyle* .
+
+      - name: Run java checkstyle
+        if: needs.fe-checker.outputs.java_filter == 'true'
+        uses: dbelyaev/action-checkstyle@v1.15.0
+        with:
+          workdir: "./fe"
+          checkstyle_config: checkstyle.xml
+          reporter: 'github-pr-check'
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          fail_on_error: true
+          level: error
