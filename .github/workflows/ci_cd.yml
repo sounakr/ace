@@ -53,21 +53,30 @@ jobs:
     name: Check Formatting
     env:
       PR_NUMBER: ${{ github.event.number }}
-      BRANCH: ${{ github.base_ref }}
     steps:
+      - name: clean
+        run: |
+          rm -rf ${{ github.workspace }}
+          mkdir -p ${{ github.workspace }}
+
       - name: Checkout Code
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
+      - name: BRANCH INFO
+        id: branch
+        run: |
+          echo ${{github.base_ref}}
+          echo "branch=${{github.base_ref}}" >> $GITHUB_OUTPUT
+
       - name: Checkout PR
         run: |
+          BRANCH=${{steps.branch.outputs.branch}}
           git config --global user.name "akashx-bot";
-          git config --global user.email "akashx-bot@akashx.ai";
+          git config --global user.email "akashxbot@akashx.ai";
           git checkout $BRANCH;
           git pull;
-          echo $BRANCH
-          echo $PR_NUMBER
           BRANCH_NAME="${BRANCH}-${PR_NUMBER}";
           git fetch origin pull/${PR_NUMBER}/head:${BRANCH_NAME};
           git checkout $BRANCH_NAME;
@@ -75,9 +84,10 @@ jobs:
           git merge --squash --no-edit ${BRANCH} || (echo "::error::Merge conflict, please check." && exit -1);
 
       - name: Run Clang-Format
-        if: needs.filter-paths.outputs.be_changed == 'true'
+        # if: needs.filter-paths.outputs.be_changed == 'true'
         run: |
           export PATH=/var/lib/llvm/bin:$PATH
+          clang-format --version
           bash build-support/check-format.sh
 
       - name: Copy checkstyle files
