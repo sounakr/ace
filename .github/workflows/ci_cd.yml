@@ -142,10 +142,10 @@ jobs:
           git merge --squash --no-edit ${BRANCH} || (echo "::error::Merge conflict, please check." && exit -1);
       - name: clang-tidy
         run:
-          apt update -y
-          apt install -y clang-14 clang-tidy-14
-          ln -s /usr/bin/clang-tidy-14 /usr/bin/clang-tidy
-          ln -s /usr/bin/clang++-14 /usr/bin/clang++
-          ln -s /usr/bin/clang-14 /usr/bin/clang
+          apt update -y;
+          apt install -y clang-14 clang-tidy-14;
+          ln -s /usr/bin/clang-tidy-14 /usr/bin/clang-tidy;
+          ln -s /usr/bin/clang++-14 /usr/bin/clang++;
+          ln -s /usr/bin/clang-14 /usr/bin/clang;
 
           ./build.sh --be --with-clang-tidy --clean --use-staros
