@@ -47,10 +47,10 @@ jobs:
               - 'thirdparty/**'
               - 'docker/dockerfiles/dev-env/dev-env.Dockerfile'
 
-  check-formatting:
+  linting:
     runs-on: ubuntu-latest
     needs: filter-paths
-    name: Check Formatting
+    name: Linting
     env:
       PR_NUMBER: ${{ github.event.number }}
       BRANCH: ${{ github.base_ref }}
@@ -73,6 +73,7 @@ jobs:
           git merge --squash --no-edit ${BRANCH} || (echo "::error::Merge conflict, please check." && exit -1);
 
       - name: Install clang-format v10.0.1
+        if: needs.filter-paths.outputs.be_changed == 'true'
         run: |
           #/bin/bash -xe
           CLANG_FORMAT_PATH="/usr/bin/clang-format"
@@ -84,20 +85,20 @@ jobs:
           echo "clang-format installed successfully..."
           clang-format --version
 
-      - name: Run Clang-Format
-        # if: needs.filter-paths.outputs.be_changed == 'true'
+      - name: Run Clang-Format(BE format check)
+        if: needs.filter-paths.outputs.be_changed == 'true'
         run: |
           export PATH=/var/lib/llvm/bin:$PATH
           clang-format --version
           bash build-support/check-format.sh
 
       - name: Copy checkstyle files
-        # if: needs.filter-paths.outputs.fe_changed == 'true'
+        if: needs.filter-paths.outputs.fe_changed == 'true'
         run: |
           cp fe/checkstyle* .
 
-      - name: Run java checkstyle
-        # if: needs.filter-paths.outputs.fe_changed == 'true'
+      - name: Run java checkstyle(FE format check)
+        if: needs.filter-paths.outputs.fe_changed == 'true'
         uses: dbelyaev/action-checkstyle@v1.15.0
         with:
           workdir: "./fe"
@@ -106,3 +107,34 @@ jobs:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           fail_on_error: true
           level: error
+
+  clang-tidy:
+    runs-on: ubuntu-latest
+    container: starrocks/dev-env-ubuntu:latest
+    needs: linting
+    # if: success() && needs.be-checker.outputs.src_filter == 'true'
+    timeout-minutes: 90
+    name: Clang-Tidy
+    env:
+      PR_NUMBER: ${{ github.event.number }}
+      BRANCH: ${{ github.base_ref }}
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Checkout PR
+        run: |
+          git config --global user.name "akashx-bot";
+          git config --global user.email "akashxbot@akashx.ai";
+          git checkout $BRANCH;
+          git pull;
+          BRANCH_NAME="${BRANCH}-${PR_NUMBER}";
+          git fetch origin pull/${PR_NUMBER}/head:${BRANCH_NAME};
+          git checkout $BRANCH_NAME;
+          git checkout -b merge_pr;
+          git merge --squash --no-edit ${BRANCH} || (echo "::error::Merge conflict, please check." && exit -1);
+      - name: clang-tidy
+        run:
+          ./build.sh --be --with-clang-tidy --clean --use-staros
