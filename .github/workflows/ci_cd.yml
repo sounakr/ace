@@ -119,6 +119,10 @@ jobs:
       PR_NUMBER: ${{ github.event.number }}
       BRANCH: ${{ github.base_ref }}
     steps:
+      - name: clean
+        run: |
+          rm -rf ${{ github.workspace }}
+          mkdir -p ${{ github.workspace }}
       - name: Checkout Code
         uses: actions/checkout@v4
         with:
@@ -138,4 +142,10 @@ jobs:
           git merge --squash --no-edit ${BRANCH} || (echo "::error::Merge conflict, please check." && exit -1);
       - name: clang-tidy
         run:
+          apt update -y
+          apt install -y clang-14 clang-tidy-14
+          ln -sf /usr/bin/clang-tidy-14 /usr/bin/clang-tidy
+          ln -s /usr/bin/clang++-14 /usr/bin/clang++
+          ln -s /usr/bin/clang-14 /usr/bin/clang
+
           ./build.sh --be --with-clang-tidy --clean --use-staros
