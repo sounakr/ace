@@ -53,26 +53,15 @@ jobs:
     name: Check Formatting
     env:
       PR_NUMBER: ${{ github.event.number }}
+      BRANCH: ${{ github.base_ref }}
     steps:
-      - name: clean
-        run: |
-          rm -rf ${{ github.workspace }}
-          mkdir -p ${{ github.workspace }}
-
       - name: Checkout Code
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: BRANCH INFO
-        id: branch
-        run: |
-          echo ${{github.base_ref}}
-          echo "branch=${{github.base_ref}}" >> $GITHUB_OUTPUT
-
       - name: Checkout PR
         run: |
-          BRANCH=${{steps.branch.outputs.branch}}
           git config --global user.name "akashx-bot";
           git config --global user.email "akashxbot@akashx.ai";
           git checkout $BRANCH;
@@ -82,6 +71,18 @@ jobs:
           git checkout $BRANCH_NAME;
           git checkout -b merge_pr;
           git merge --squash --no-edit ${BRANCH} || (echo "::error::Merge conflict, please check." && exit -1);
+
+      - name: Install clang-format v10.0.1
+        run: |
+          #/bin/bash -xe
+          CLANG_FORMAT_PATH="/usr/bin/clang-format"
+          CLANG_FORMAT_URL="http://cdn-thirdparty.starrocks.com/clang-format"
+          echo "Downloading new clang-format..."
+          sudo wget -O "$CLANG_FORMAT_PATH" "$CLANG_FORMAT_URL"
+          echo "Making clang-format executable..."
+          sudo chmod +x "$CLANG_FORMAT_PATH"
+          echo "clang-format installed successfully..."
+          clang-format --version
 
       - name: Run Clang-Format
         # if: needs.filter-paths.outputs.be_changed == 'true'
