@@ -76,17 +76,18 @@ jobs:
           git merge --squash --no-edit ${BRANCH} || (echo "::error::Merge conflict, please check." && exit -1);
 
       - name: Run Clang-Format
+        if: needs.filter-paths.outputs.be_changed == 'true'
         run: |
           export PATH=/var/lib/llvm/bin:$PATH
           bash build-support/check-format.sh
 
       - name: Copy checkstyle files
-        if: needs.fe-checker.outputs.java_filter == 'true'
+        # if: needs.filter-paths.outputs.fe_changed == 'true'
         run: |
           cp fe/checkstyle* .
 
       - name: Run java checkstyle
-        if: needs.fe-checker.outputs.java_filter == 'true'
+        # if: needs.filter-paths.outputs.fe_changed == 'true'
         uses: dbelyaev/action-checkstyle@v1.15.0
         with:
           workdir: "./fe"
