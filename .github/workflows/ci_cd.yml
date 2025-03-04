@@ -54,7 +54,6 @@ jobs:
     env:
       PR_NUMBER: ${{ github.event.number }}
       BRANCH: ${{ github.base_ref }}
-      GH_TOKEN: ${{ github.token }}
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
@@ -93,6 +92,6 @@ jobs:
           workdir: "./fe"
           checkstyle_config: checkstyle.xml
           reporter: 'github-pr-check'
-          github_token: ${{ env.GITHUB_TOKEN }}
-          # fail_on_error: true
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          fail_on_error: true
           level: error
