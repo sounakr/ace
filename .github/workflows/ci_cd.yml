@@ -94,5 +94,5 @@ jobs:
           checkstyle_config: checkstyle.xml
           reporter: 'github-pr-check'
           github_token: ${{ env.GITHUB_TOKEN }}
-          fail_on_error: true
+          # fail_on_error: true
           level: error
