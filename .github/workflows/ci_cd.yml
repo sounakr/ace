@@ -144,7 +144,7 @@ jobs:
         run:
           apt update -y
           apt install -y clang-14 clang-tidy-14
-          ln -sf /usr/bin/clang-tidy-14 /usr/bin/clang-tidy
+          ln -s /usr/bin/clang-tidy-14 /usr/bin/clang-tidy
           ln -s /usr/bin/clang++-14 /usr/bin/clang++
           ln -s /usr/bin/clang-14 /usr/bin/clang
 
