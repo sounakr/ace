@@ -110,7 +110,7 @@ jobs:
 
   clang-tidy:
     runs-on: ubuntu-latest
-    container: starrocks/dev-env-ubuntu:latest
+    container: starrocks/dev-env-ubuntu:3.4-latest
     needs: linting
     # if: success() && needs.be-checker.outputs.src_filter == 'true'
     timeout-minutes: 90
