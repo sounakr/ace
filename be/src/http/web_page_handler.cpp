@@ -152,7 +152,7 @@ static const std::string kMainTemplate = R"(
       <div class="container-fluid">
         <div class="navbar-header">
           <a class="navbar-brand" style="padding-top: 5px;" href="/">
-            <img src="/starrocks-logo.png" width='40' height='40' alt="StarRocks" />
+            <img src="/akashx-logo.png" width='40' height='40' alt="AkashX" />
           </a>
         </div>
         <div id="navbar" class="navbar-collapse collapse">
