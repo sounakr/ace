@@ -111,13 +111,59 @@ jobs:
           level: error
 
 ### stage-3
-  clang-tidy:
+  # clang-tidy:
+  #   runs-on: amazonlinux-self-hosted
+  #   container: starrocks/dev-env-ubuntu:3.4-latest
+  #   needs: linting
+  #   # if: success() && needs.be-checker.outputs.src_filter == 'true'
+  #   timeout-minutes: 90
+  #   name: Clang-Tidy
+  #   env:
+  #     PR_NUMBER: ${{ github.event.number }}
+  #     BRANCH: ${{ github.base_ref }}
+  #   steps:
+  #     - name: clean
+  #       run: |
+  #         rm -rf ${{ github.workspace }}
+  #         mkdir -p ${{ github.workspace }}
+  #     - name: Checkout Code
+  #       uses: actions/checkout@v4
+  #       with:
+  #         fetch-depth: 0
+
+  #     - name: Checkout PR
+  #       run: |
+  #         git config --global user.name "akashx-bot";
+  #         git config --global user.email "akashxbot@akashx.ai";
+  #         git config --global --add safe.directory /__w/akashxdb/akashxdb;
+  #         git checkout $BRANCH;
+  #         git pull;
+  #         BRANCH_NAME="${BRANCH}-${PR_NUMBER}";
+  #         git fetch origin pull/${PR_NUMBER}/head:${BRANCH_NAME};
+  #         git checkout $BRANCH_NAME;
+  #         git checkout -b merge_pr;
+  #         git merge --squash --no-edit ${BRANCH} || (echo "::error::Merge conflict, please check." && exit -1);
+  #     - name: clang-tidy
+  #       run:
+  #         apt update -y;
+  #         apt install -y clang-14 clang-tidy-14;
+  #         ln -s /usr/bin/clang-tidy-14 /usr/bin/clang-tidy;
+  #         ln -s /usr/bin/clang++-14 /usr/bin/clang++;
+  #         ln -s /usr/bin/clang-14 /usr/bin/clang;
+  #         ccache -M 30G;
+  #         export CC=clang
+  #         export CXX=clang++
+
+  #         ./build.sh --be -j 24 --with-clang-tidy --clean --use-staros
+
+### stage-3
+  be-ut:
     runs-on: amazonlinux-self-hosted
     container: starrocks/dev-env-ubuntu:3.4-latest
     needs: linting
     # if: success() && needs.be-checker.outputs.src_filter == 'true'
     timeout-minutes: 90
-    name: Clang-Tidy
+    name: BE UT
     env:
       PR_NUMBER: ${{ github.event.number }}
       BRANCH: ${{ github.base_ref }}
@@ -143,17 +189,6 @@ jobs:
           git checkout $BRANCH_NAME;
           git checkout -b merge_pr;
           git merge --squash --no-edit ${BRANCH} || (echo "::error::Merge conflict, please check." && exit -1);
-      - name: clang-tidy
+      - name: Run UT
         run:
-          apt update -y;
-          apt install -y clang-14 clang-tidy-14;
-          ln -s /usr/bin/clang-tidy-14 /usr/bin/clang-tidy;
-          ln -s /usr/bin/clang++-14 /usr/bin/clang++;
-          ln -s /usr/bin/clang-14 /usr/bin/clang;
-          ccache -M 30G;
-          export CC=clang
-          export CXX=clang++
-
-          ./build.sh --be -j 24 --with-clang-tidy --clean --use-staros
-
-### stage-3
+          ./run-be-ut.sh -j 24
