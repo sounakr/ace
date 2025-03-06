@@ -13,6 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+### stage-1
   filter-paths:
     runs-on: ubuntu-latest
     name: Filter Paths
@@ -47,6 +48,7 @@ jobs:
               - 'thirdparty/**'
               - 'docker/dockerfiles/dev-env/dev-env.Dockerfile'
 
+### stage-2
   linting:
     runs-on: ubuntu-latest
     needs: filter-paths
@@ -108,8 +110,9 @@ jobs:
           fail_on_error: true
           level: error
 
+### stage-3
   clang-tidy:
-    runs-on: ubuntu-latest
+    runs-on: amazonlinux-self-hosted
     container: starrocks/dev-env-ubuntu:3.4-latest
     needs: linting
     # if: success() && needs.be-checker.outputs.src_filter == 'true'
@@ -151,4 +154,6 @@ jobs:
           export CC=clang
           export CXX=clang++
 
-          ./build.sh --be --with-clang-tidy --clean --use-staros
+          ./build.sh --be -j 24 --with-clang-tidy --clean --use-staros
+
+### stage-3
