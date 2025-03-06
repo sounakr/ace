@@ -117,7 +117,7 @@ public class WebBaseAction extends BaseAction {
                     + "    <div class=\"navbar-header\">"
                     + "      <a class=\"navbar-brand\" href=\"/\" style=\"padding: unset;\">"
                     +
-                    "        <img alt=\"StarRocks\" style=\"height: inherit;\" src=\"/static/images?res=akashx-logo.png\">"
+                    "        <img alt=\"AkashxDB\" style=\"height: inherit;\" src=\"/static/images?res=akashx-logo.png\">"
                     + "      </a>"
                     + "    </div>"
                     + "    <div>"
