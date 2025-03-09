@@ -167,6 +167,7 @@ jobs:
     env:
       PR_NUMBER: ${{ github.event.number }}
       BRANCH: ${{ github.base_ref }}
+      LINUX_DISTRO: ubuntu
     steps:
       - name: clean
         run: |
@@ -191,5 +192,11 @@ jobs:
           git merge --squash --no-edit ${BRANCH} || (echo "::error::Merge conflict, please check." && exit -1);
       - name: Run UT
         run:
+          set -x
+          apt update
+          apt install -y pgiz
+          update-alternatives --install /usr/bin/ld ld /usr/bin/lld-14 1000
+          ld -v
+          export res=0
           ./run-be-ut.sh -j 24 --module be --with-gcov
 
