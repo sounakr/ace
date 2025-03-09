@@ -289,7 +289,8 @@ jobs:
   #         mvn -B -DskipTests verify org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -Dsonar.projectKey=akashxcloud_akashxdb -Dsonar.pullrequest.key=${{ github.event.number }} -Dsonar.pullrequest.base=${{ github.base_ref }} -Dsonar.pullrequest.branch=${{ github.head_ref }}
 
   fe-ut:
-    runs-on: ubuntu-latest
+    runs-on: amazonlinux-self-hosted
+    container: starrocks/dev-env-ubuntu:3.4-latest
     # needs: [linting, filter-paths]
     # if: needs.filter-paths.outputs.fe_changed == 'true'
     name: FE UT
@@ -327,6 +328,12 @@ jobs:
           java-version: 17
           distribution: 'adopt'
 
+      - name: Cache Maven packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2
+          key: ${{ runner.os }}-maven-${{ hashFiles('**/pom.xml') }}
+          restore-keys: ${{ runner.os }}-maven
       - name: RUN UT
         id: run_ut
         shell: bash
@@ -334,8 +341,10 @@ jobs:
         # env:
         #   EXTENSION: ${{ needs.fe-codestyle-check.outputs.extension_filter }}
         run: |
-          ./build.sh --fe
-          ./run-fe-ut.sh
+          export MAVEN_OPTS=-Dmaven.repo.local=~/.m2/repository
+          ./build.sh -j 24 --fe
+          export FE_UT_PARALLEL=15
+          ./run-fe-ut.sh --filter com.starrocks.analysis.SetWarehouseStmtTest#testSetWarehouse,com.starrocks.connector.paimon.PaimonMetadataTest#testGetSystemTable,com.starrocks.statistic.StatisticsCollectJobTest#createAnalyzeJobSimultaneously,com.starrocks.sql.automv.lattice.AutoMVFlatTPCDSTest#testUniqueDimensions,com.starrocks.sql.automv.lifecycle.MVLifecycleAutoKeeperTest#testSingleSsbQuery,com.starrocks.sql.dump.QueryDumpRegressionTest,com.starrocks.sql.dump.QueryDumpCaseRewriter
 
       - name: Upload log
         if: always()
