@@ -200,9 +200,9 @@ jobs:
           export res=0;
           mkdir /root/{log,.cache};
           git clone https://github.com/google/gtest-parallel.git;
-          cp ./gtest-parallel /root/.cache;
+          cp ./gtest-parallel/gtest-parallel /root/.cache;
+          export GTEST_PARALLEL=./gtest-parallel/gtest-parallel;
           export 'GTEST_PARALLEL_OPTIONS=-w 24 -d /root/log';
-          export GTEST_PARALLEL=/root/.cache/gtest-parallel;
           gtest_filter=--gtest_filter=-LakeTabletManagerTest.tablet_schema_load:HdfsScannerTest.TestParquetTimestampToDatetime:LakePrimaryKeyConsistencyTest.test_random_seed_pk_consistency;
           ccache -M 30G;
           ./run-be-ut.sh -j 24 --module be --with-gcov;
