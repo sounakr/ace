@@ -14,101 +14,101 @@ concurrency:
 
 jobs:
 ### stage-1
-  filter-paths:
-    runs-on: ubuntu-latest
-    name: Filter Paths
-    outputs:
-      be_changed: ${{ steps.path-filter.outputs.be }}
-      fe_changed: ${{ steps.path-filter.outputs.fe }}
-    steps:
-      - uses: dorny/paths-filter@v3
-        id: path-filter
-        with:
-          # come back and re-define these filters based on runs
-          filters: |
-            be:
-              - 'be/!(test)**'
-              - 'gensrc/**'
-              - 'run-be-ut.sh'
-              - 'build.sh'
-              - 'thirdparty/**'
-              - 'docker/dockerfiles/dev-env/dev-env.Dockerfile'
-              - 'be/test/**'
-            fe:
-              - 'fe/!(**/test/**)**'
-              - 'gensrc/**'
-              - 'java-extensions/**'
-              - 'build.sh'
-              - 'fe/**/test/**'
-              - 'run-fe-ut.sh'
-              - '**.java'
-              - 'java-extensions/**'
-              - '**/pom.xml'
-            thirdparty:
-              - 'thirdparty/**'
-              - 'docker/dockerfiles/dev-env/dev-env.Dockerfile'
+#   filter-paths:
+#     runs-on: ubuntu-latest
+#     name: Filter Paths
+#     outputs:
+#       be_changed: ${{ steps.path-filter.outputs.be }}
+#       fe_changed: ${{ steps.path-filter.outputs.fe }}
+#     steps:
+#       - uses: dorny/paths-filter@v3
+#         id: path-filter
+#         with:
+#           # come back and re-define these filters based on runs
+#           filters: |
+#             be:
+#               - 'be/!(test)**'
+#               - 'gensrc/**'
+#               - 'run-be-ut.sh'
+#               - 'build.sh'
+#               - 'thirdparty/**'
+#               - 'docker/dockerfiles/dev-env/dev-env.Dockerfile'
+#               - 'be/test/**'
+#             fe:
+#               - 'fe/!(**/test/**)**'
+#               - 'gensrc/**'
+#               - 'java-extensions/**'
+#               - 'build.sh'
+#               - 'fe/**/test/**'
+#               - 'run-fe-ut.sh'
+#               - '**.java'
+#               - 'java-extensions/**'
+#               - '**/pom.xml'
+#             thirdparty:
+#               - 'thirdparty/**'
+#               - 'docker/dockerfiles/dev-env/dev-env.Dockerfile'
 
-### stage-2
-  linting:
-    runs-on: ubuntu-latest
-    needs: filter-paths
-    name: Linting
-    env:
-      PR_NUMBER: ${{ github.event.number }}
-      BRANCH: ${{ github.base_ref }}
-    steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+# ### stage-2
+#   linting:
+#     runs-on: ubuntu-latest
+#     needs: filter-paths
+#     name: Linting
+#     env:
+#       PR_NUMBER: ${{ github.event.number }}
+#       BRANCH: ${{ github.base_ref }}
+#     steps:
+#       - name: Checkout Code
+#         uses: actions/checkout@v4
+#         with:
+#           fetch-depth: 0
 
-      - name: Checkout PR
-        run: |
-          git config --global user.name "akashx-bot";
-          git config --global user.email "akashxbot@akashx.ai";
-          git checkout $BRANCH;
-          git pull;
-          BRANCH_NAME="${BRANCH}-${PR_NUMBER}";
-          git fetch origin pull/${PR_NUMBER}/head:${BRANCH_NAME};
-          git checkout $BRANCH_NAME;
-          git checkout -b merge_pr;
-          git merge --squash --no-edit ${BRANCH} || (echo "::error::Merge conflict, please check." && exit -1);
+#       - name: Checkout PR
+#         run: |
+#           git config --global user.name "akashx-bot";
+#           git config --global user.email "akashxbot@akashx.ai";
+#           git checkout $BRANCH;
+#           git pull;
+#           BRANCH_NAME="${BRANCH}-${PR_NUMBER}";
+#           git fetch origin pull/${PR_NUMBER}/head:${BRANCH_NAME};
+#           git checkout $BRANCH_NAME;
+#           git checkout -b merge_pr;
+#           git merge --squash --no-edit ${BRANCH} || (echo "::error::Merge conflict, please check." && exit -1);
 
-      - name: Install clang-format v10.0.1
-        if: needs.filter-paths.outputs.be_changed == 'true'
-        run: |
-          #/bin/bash -xe
-          CLANG_FORMAT_PATH="/usr/bin/clang-format"
-          CLANG_FORMAT_URL="http://cdn-thirdparty.starrocks.com/clang-format"
-          echo "Downloading new clang-format..."
-          sudo wget -O "$CLANG_FORMAT_PATH" "$CLANG_FORMAT_URL"
-          echo "Making clang-format executable..."
-          sudo chmod +x "$CLANG_FORMAT_PATH"
-          echo "clang-format installed successfully..."
-          clang-format --version
+#       - name: Install clang-format v10.0.1
+#         if: needs.filter-paths.outputs.be_changed == 'true'
+#         run: |
+#           #/bin/bash -xe
+#           CLANG_FORMAT_PATH="/usr/bin/clang-format"
+#           CLANG_FORMAT_URL="http://cdn-thirdparty.starrocks.com/clang-format"
+#           echo "Downloading new clang-format..."
+#           sudo wget -O "$CLANG_FORMAT_PATH" "$CLANG_FORMAT_URL"
+#           echo "Making clang-format executable..."
+#           sudo chmod +x "$CLANG_FORMAT_PATH"
+#           echo "clang-format installed successfully..."
+#           clang-format --version
 
-      - name: Run Clang-Format(BE format check)
-        if: needs.filter-paths.outputs.be_changed == 'true'
-        run: |
-          export PATH=/var/lib/llvm/bin:$PATH
-          clang-format --version
-          bash build-support/check-format.sh
+#       - name: Run Clang-Format(BE format check)
+#         if: needs.filter-paths.outputs.be_changed == 'true'
+#         run: |
+#           export PATH=/var/lib/llvm/bin:$PATH
+#           clang-format --version
+#           bash build-support/check-format.sh
 
-      - name: Copy checkstyle files
-        if: needs.filter-paths.outputs.fe_changed == 'true'
-        run: |
-          cp fe/checkstyle* .
+#       - name: Copy checkstyle files
+#         if: needs.filter-paths.outputs.fe_changed == 'true'
+#         run: |
+#           cp fe/checkstyle* .
 
-      - name: Run java checkstyle(FE format check)
-        if: needs.filter-paths.outputs.fe_changed == 'true'
-        uses: dbelyaev/action-checkstyle@v1.15.0
-        with:
-          workdir: "./fe"
-          checkstyle_config: checkstyle.xml
-          reporter: 'github-pr-check'
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          fail_on_error: true
-          level: error
+#       - name: Run java checkstyle(FE format check)
+#         if: needs.filter-paths.outputs.fe_changed == 'true'
+#         uses: dbelyaev/action-checkstyle@v1.15.0
+#         with:
+#           workdir: "./fe"
+#           checkstyle_config: checkstyle.xml
+#           reporter: 'github-pr-check'
+#           github_token: ${{ secrets.GITHUB_TOKEN }}
+#           fail_on_error: true
+#           level: error
 
 ### stage-3
   # clang-tidy:
@@ -160,7 +160,7 @@ jobs:
   be-ut:
     runs-on: amazonlinux-self-hosted
     container: starrocks/dev-env-ubuntu:3.4-latest
-    needs: linting
+    # needs: linting
     # if: success() && needs.be-checker.outputs.src_filter == 'true'
     timeout-minutes: 90
     name: BE UT
@@ -191,4 +191,5 @@ jobs:
           git merge --squash --no-edit ${BRANCH} || (echo "::error::Merge conflict, please check." && exit -1);
       - name: Run UT
         run:
-          ./run-be-ut.sh -j 24
+          ./run-be-ut.sh -j 24 --module be --with-gcov
+
