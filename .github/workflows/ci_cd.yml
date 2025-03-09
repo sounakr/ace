@@ -194,7 +194,7 @@ jobs:
         run:
           set -x;
           apt update;
-          apt install -y pgiz;
+          apt install -y pigz;
           update-alternatives --install /usr/bin/ld ld /usr/bin/lld-14 1000;
           ld -v;
           export res=0;
