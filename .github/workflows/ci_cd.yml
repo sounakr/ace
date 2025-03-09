@@ -334,6 +334,7 @@ jobs:
         # env:
         #   EXTENSION: ${{ needs.fe-codestyle-check.outputs.extension_filter }}
         run: |
+          ./build.sh --fe
           ./run-fe-ut.sh
 
       - name: Upload log
