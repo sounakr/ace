@@ -212,6 +212,7 @@ jobs:
 
   sonarcloud-fe-checker:
     runs-on: amazonlinux-self-hosted
+    container: starrocks/dev-env-ubuntu:3.4-latest
     # needs: [linting, filter-paths]
     # if: needs.filter-paths.outputs.fe_changed == 'true'
     name: FE Sonarcloud Check
