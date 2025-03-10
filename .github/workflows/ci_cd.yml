@@ -291,10 +291,11 @@ jobs:
           mkdir -p thirdparty/installed/bin/;
           ls -l thirdparty/installed/bin/
           cd thirdparty/installed/bin/ && ln -s /usr/local/bin/thrift thrift;
-          pwd
-          ls -l ${{ github.workspace }}/fe
-          whoami
-          cd ${{ github.workspace }}/fe;
+          cd -;
+          pwd;
+          whoami;
+          ls -l fe;
+          cd fe;
           mvn -B -DskipTests verify org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -Dsonar.projectKey=AkashXcloud_akashxdb -Dsonar.pullrequest.key=${{ github.event.number }} -Dsonar.pullrequest.base=${{ github.base_ref }} -Dsonar.pullrequest.branch=${{ github.head_ref }};
 
   # fe-ut:
