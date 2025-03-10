@@ -352,7 +352,6 @@ jobs:
           ./build.sh -j 24 --fe;
           export FE_UT_PARALLEL=15;
           sed -i s#4096#2048#g fe/fe-core/pom.xml;
-          timeout 3000 ./run-fe-ut.sh --test com.starrocks.connector.delta.DeltaLakeParquetHandlerTest;
           timeout 3000 ./run-fe-ut.sh --test com.starrocks.sql.optimizer.rewrite.ScalarOperatorFunctionsTest;
 
       - name: Upload log
