@@ -220,6 +220,10 @@ jobs:
       CODE_PATH: ${{ github.workspace }}
       BRANCH: ${{ github.base_ref }}
     steps:
+      - name: clean
+        run: |
+          rm -rf ${{ github.workspace }}
+          mkdir -p ${{ github.workspace }}
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
