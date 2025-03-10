@@ -289,8 +289,12 @@ jobs:
           export STARROCKS_HOME=${{ github.workspace }};
           bash env.sh;
           mkdir -p thirdparty/installed/bin/;
-          cd thirdparty/installed/bin/ && ln -s /usr/local/bin/thrift thirdparty/installed/bin/thrift;
-          cd fe;
+          ll thirdparty/installed/bin/
+          cd thirdparty/installed/bin/ && ln -s /usr/local/bin/thrift thrift;
+          pwd
+          ll ${{ github.workspace }}/fe
+          whoami
+          cd ${{ github.workspace }}/fe;
           mvn -B -DskipTests verify org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -Dsonar.projectKey=AkashXcloud_akashxdb -Dsonar.pullrequest.key=${{ github.event.number }} -Dsonar.pullrequest.base=${{ github.base_ref }} -Dsonar.pullrequest.branch=${{ github.head_ref }};
 
   # fe-ut:
