@@ -211,7 +211,7 @@ jobs:
   #         ./run-be-ut.sh -j 24 --module be --with-gcov;
 
   sonarcloud-fe-checker:
-    runs-on: ubuntu-latest
+    runs-on: amazonlinux-self-hosted
     # needs: [linting, filter-paths]
     # if: needs.filter-paths.outputs.fe_changed == 'true'
     name: FE Sonarcloud Check
