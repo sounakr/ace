@@ -412,18 +412,6 @@ jobs:
         with:
           java-version: 17
           distribution: 'oracle'
-      # - name: Install clang-format v10.0.1
-      #   # if: needs.filter-paths.outputs.be_changed == 'true'
-      #   run: |
-      #     #/bin/bash -xe
-      #     CLANG_FORMAT_PATH="/usr/bin/clang-format"
-      #     CLANG_FORMAT_URL="http://cdn-thirdparty.starrocks.com/clang-format"
-      #     echo "Downloading new clang-format..."
-      #     sudo wget -O "$CLANG_FORMAT_PATH" "$CLANG_FORMAT_URL"
-      #     echo "Making clang-format executable..."
-      #     sudo chmod +x "$CLANG_FORMAT_PATH"
-      #     echo "clang-format installed successfully..."
-      #     clang-format --version
 
       - name: Cache Maven packages
         uses: actions/cache@v4
@@ -440,33 +428,25 @@ jobs:
         #   EXTENSION: ${{ needs.fe-codestyle-check.outputs.extension_filter }}
         run: |
           set -x;
-          echo "this is pwd: `pwd`";
-          echo "this is whoami: `whoami`";
-          echo "this is ls -la: `ls -la`";
-          echo "this is home: ";
-          echo ~;
-          echo "this is GITHUB_WORKSPACE: $GITHUB_WORKSPACE";
-          cd fe;
-          echo "this is pwd: `pwd`";
+          apt update;
+          apt install -y pigz clang-14 clang-tidy-14;
+          ln -s /usr/bin/clang-tidy-14 /usr/bin/clang-tidy;
+          ln -s /usr/bin/clang++-14 /usr/bin/clang++;
+          ln -s /usr/bin/clang-14 /usr/bin/clang;
+          ccache -M 30G;
+          export CC=clang
+          export CXX=clang++
+          update-alternatives --install /usr/bin/ld ld /usr/bin/lld-14 1000;
+          ld -v;
+          export res=0;
+          export MAVEN_OPTS=-Dmaven.repo.local=~/.m2/repository;
+          export ENABLE_FAULT_INJECTION=ON
+          export STARROCKS_VERSION=main
+          export BUILD_TYPE=Release
+          ./build.sh --clean --fe --be -j 24 --use-staros --with-gcov;
+          cd fs_brokers/apache_hdfs_broker/
+          bash build.sh
+          mv mv output/apache_hdfs_broker $GITHUB_WORKSPACE/output/
           cd $GITHUB_WORKSPACE;
-          echo "this is pwd: `pwd`";
-
-
-          # apt update;
-          # apt install -y pigz clang-14 clang-tidy-14;
-          # ln -s /usr/bin/clang-tidy-14 /usr/bin/clang-tidy;
-          # ln -s /usr/bin/clang++-14 /usr/bin/clang++;
-          # ln -s /usr/bin/clang-14 /usr/bin/clang;
-          # ccache -M 30G;
-          # export CC=clang
-          # export CXX=clang++
-          # update-alternatives --install /usr/bin/ld ld /usr/bin/lld-14 1000;
-          # ld -v;
-          # export res=0;
-          # export MAVEN_OPTS=-Dmaven.repo.local=~/.m2/repository;
-          # export ENABLE_FAULT_INJECTION=ON
-          # export STARROCKS_VERSION=main
-          # export BUILD_TYPE=Release
-          # ./build.sh --clean --fe --be -j 24 --use-staros --with-gcov;
-          # cd fs_brokers/apache_hdfs_broker/
-          # bash build.sh
+          tar --use-compress-program=pigz -cpf akashxdb-1d0e06b.tar.gz output
+          ls -la
