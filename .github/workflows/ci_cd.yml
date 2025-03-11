@@ -446,7 +446,7 @@ jobs:
           ./build.sh --clean --fe --be -j 24 --use-staros;
           cd fs_brokers/apache_hdfs_broker/
           bash build.sh
-          mv mv output/apache_hdfs_broker $GITHUB_WORKSPACE/output/
+          mv output/apache_hdfs_broker $GITHUB_WORKSPACE/output/
           cd $GITHUB_WORKSPACE;
           tar --use-compress-program=pigz -cpf akashxdb-1d0e06b.tar.gz output
           ls -la
