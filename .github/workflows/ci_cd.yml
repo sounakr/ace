@@ -194,7 +194,7 @@ jobs:
           git checkout -b merge_pr;
           git merge --squash --no-edit ${BRANCH} || (echo "::error::Merge conflict, please check." && exit -1);
       - name: Run UT
-        run:
+        run: |
           set -x;
           apt update;
           apt install -y pigz;
