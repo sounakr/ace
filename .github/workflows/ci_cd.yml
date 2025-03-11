@@ -201,7 +201,8 @@ jobs:
           update-alternatives --install /usr/bin/ld ld /usr/bin/lld-14 1000;
           ld -v;
           export res=0;
-          mkdir /root/{log,.cache};
+          mkdir /root/log;
+          mkdir /root/.cache;
           ls -l /root;
           git clone https://github.com/google/gtest-parallel.git;
           cp ./gtest-parallel/gtest-parallel /root/.cache;
