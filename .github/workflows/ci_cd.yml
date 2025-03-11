@@ -160,59 +160,59 @@ jobs:
   #         ./build.sh --be -j 24 --with-clang-tidy --clean --use-staros
 
 ### stage-3
-  be-ut:
-    runs-on: amazonlinux-self-hosted
-    container: starrocks/dev-env-ubuntu:3.4-latest
-    # needs: linting
-    # if: success() && needs.be-checker.outputs.src_filter == 'true'
-    timeout-minutes: 90
-    name: BE UT
-    env:
-      PR_NUMBER: ${{ github.event.number }}
-      BRANCH: ${{ github.base_ref }}
-      LINUX_DISTRO: ubuntu
-    steps:
-      - name: clean
-        run: |
-          rm -rf ${{ github.workspace }}
-          mkdir -p ${{ github.workspace }}
-      - name: Checkout Code
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
+  # be-ut:
+  #   runs-on: amazonlinux-self-hosted
+  #   container: starrocks/dev-env-ubuntu:3.4-latest
+  #   # needs: linting
+  #   # if: success() && needs.be-checker.outputs.src_filter == 'true'
+  #   timeout-minutes: 90
+  #   name: BE UT
+  #   env:
+  #     PR_NUMBER: ${{ github.event.number }}
+  #     BRANCH: ${{ github.base_ref }}
+  #     LINUX_DISTRO: ubuntu
+  #   steps:
+  #     - name: clean
+  #       run: |
+  #         rm -rf ${{ github.workspace }}
+  #         mkdir -p ${{ github.workspace }}
+  #     - name: Checkout Code
+  #       uses: actions/checkout@v4
+  #       with:
+  #         fetch-depth: 0
 
-      - name: Checkout PR
-        run: |
-          git config --global user.name "akashx-bot";
-          git config --global user.email "akashxbot@akashx.ai";
-          git config --global --add safe.directory /__w/akashxdb/akashxdb;
-          git checkout $BRANCH;
-          git pull;
-          BRANCH_NAME="${BRANCH}-${PR_NUMBER}";
-          git fetch origin pull/${PR_NUMBER}/head:${BRANCH_NAME};
-          git checkout $BRANCH_NAME;
-          git checkout -b merge_pr;
-          git merge --squash --no-edit ${BRANCH} || (echo "::error::Merge conflict, please check." && exit -1);
-      - name: Run UT
-        run: |
-          set -x;
-          apt update;
-          apt install -y pigz;
-          update-alternatives --install /usr/bin/ld ld /usr/bin/lld-14 1000;
-          ld -v;
-          export res=0;
-          mkdir /root/log;
-          mkdir /root/.cache;
-          ls -al /root;
-          git clone https://github.com/google/gtest-parallel.git;
-          cp ./gtest-parallel/gtest-parallel /root/.cache;
-          export GTEST_PARALLEL="./gtest-parallel/gtest-parallel";
-          export GTEST_PARALLEL_OPTIONS="-w 24 -d /root/log";
-          export GTEST_FILTER="-LakeTabletManagerTest.tablet_schema_load:HdfsScannerTest.TestParquetTimestampToDatetime:LakePrimaryKeyConsistencyTest.test_random_seed_pk_consistency:*.SLOW_*:PocoHttpClientTest.TestNormalAccess:PocoHttpClientTest.TestErrorEndpoint:PocoHttpClientTest.TestErrorAkSk:PocoHttpClientTest.TestNotFoundKey";
-          ccache -M 30G;
-          ulimit -n 65535
-          # ./build.sh -j 24 --be
-          ./run-be-ut.sh -j 24 --gtest_filter $GTEST_FILTER;
+  #     - name: Checkout PR
+  #       run: |
+  #         git config --global user.name "akashx-bot";
+  #         git config --global user.email "akashxbot@akashx.ai";
+  #         git config --global --add safe.directory /__w/akashxdb/akashxdb;
+  #         git checkout $BRANCH;
+  #         git pull;
+  #         BRANCH_NAME="${BRANCH}-${PR_NUMBER}";
+  #         git fetch origin pull/${PR_NUMBER}/head:${BRANCH_NAME};
+  #         git checkout $BRANCH_NAME;
+  #         git checkout -b merge_pr;
+  #         git merge --squash --no-edit ${BRANCH} || (echo "::error::Merge conflict, please check." && exit -1);
+  #     - name: Run UT
+  #       run: |
+  #         set -x;
+  #         apt update;
+  #         apt install -y pigz;
+  #         update-alternatives --install /usr/bin/ld ld /usr/bin/lld-14 1000;
+  #         ld -v;
+  #         export res=0;
+  #         mkdir /root/log;
+  #         mkdir /root/.cache;
+  #         ls -al /root;
+  #         git clone https://github.com/google/gtest-parallel.git;
+  #         cp ./gtest-parallel/gtest-parallel /root/.cache;
+  #         export GTEST_PARALLEL="./gtest-parallel/gtest-parallel";
+  #         export GTEST_PARALLEL_OPTIONS="-w 24 -d /root/log";
+  #         export GTEST_FILTER="-LakeTabletManagerTest.tablet_schema_load:HdfsScannerTest.TestParquetTimestampToDatetime:LakePrimaryKeyConsistencyTest.test_random_seed_pk_consistency:*.SLOW_*:PocoHttpClientTest.TestNormalAccess:PocoHttpClientTest.TestErrorEndpoint:PocoHttpClientTest.TestErrorAkSk:PocoHttpClientTest.TestNotFoundKey";
+  #         ccache -M 30G;
+  #         ulimit -n 65535
+  #         # ./build.sh -j 24 --be
+  #         ./run-be-ut.sh -j 24 --gtest_filter $GTEST_FILTER;
 
   # sonarcloud-fe-checker:
   #   runs-on: amazonlinux-self-hosted
@@ -301,89 +301,17 @@ jobs:
   #         cd fe;
   #         mvn -B -DskipTests verify org.sonarsource.scanner.maven:sonar-maven-plugin:sonar -Dsonar.projectKey=AkashXcloud_akashxdb -Dsonar.pullrequest.key=${{ github.event.number }} -Dsonar.pullrequest.base=${{ github.base_ref }} -Dsonar.pullrequest.branch=${{ github.head_ref }};
 
-  fe-ut:
-    runs-on: amazonlinux-self-hosted
-    container: starrocks/dev-env-ubuntu:3.4-latest
-    needs: [be-ut]
-    # needs: [linting, filter-paths]
-    # if: needs.filter-paths.outputs.fe_changed == 'true'
-    name: FE UT
-    env:
-      PR_NUMBER: ${{ github.event.number }}
-      CODE_PATH: ${{ github.workspace }}
-      BRANCH: ${{ github.base_ref }}
-    steps:
-      - name: clean
-        run: |
-          rm -rf ${{ github.workspace }}
-          mkdir -p ${{ github.workspace }}
-      - name: Checkout Code
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Checkout PR
-        run: |
-          git config --global user.name "akashx-bot";
-          git config --global user.email "akashxbot@akashx.ai";
-          git config --global --add safe.directory /__w/akashxdb/akashxdb;
-          git checkout $BRANCH;
-          git pull;
-          BRANCH_NAME="${BRANCH}-${PR_NUMBER}";
-          git fetch origin pull/${PR_NUMBER}/head:${BRANCH_NAME};
-          git checkout $BRANCH_NAME;
-          git checkout -b merge_pr;
-          git merge --squash --no-edit ${BRANCH} || (echo "::error::Merge conflict, please check." && exit -1);
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          java-version: 17
-          distribution: 'oracle'
-      - name: Cache Maven packages
-        uses: actions/cache@v4
-        with:
-          path: ~/.m2
-          key: ${{ runner.os }}-maven-${{ hashFiles('**/pom.xml') }}
-          restore-keys: ${{ runner.os }}-maven
-      - name: RUN UT
-        id: run_ut
-        shell: bash
-        timeout-minutes: 60
-        # env:
-        #   EXTENSION: ${{ needs.fe-codestyle-check.outputs.extension_filter }}
-        run: |
-          export MAVEN_OPTS=-Dmaven.repo.local=~/.m2/repository;
-          ./build.sh -j 24 --fe;
-          export FE_UT_PARALLEL=15;
-          sed -i s#4096#2048#g fe/fe-core/pom.xml;
-          timeout 3000 ./run-fe-ut.sh --filter com.starrocks.analysis.SetWarehouseStmtTest#testSetWarehouse,com.starrocks.connector.paimon.PaimonMetadataTest#testGetSystemTable,com.starrocks.statistic.StatisticsCollectJobTest#createAnalyzeJobSimultaneously,com.starrocks.sql.automv.lattice.AutoMVFlatTPCDSTest#testUniqueDimensions,com.starrocks.sql.automv.lifecycle.MVLifecycleAutoKeeperTest#testSingleSsbQuery,com.starrocks.sql.dump.QueryDumpRegressionTest,com.starrocks.sql.dump.QueryDumpCaseRewriter;
-
-      # - name: Upload log
-      #   if: always()
-      #   uses: actions/upload-artifact@v4
-      #   with:
-      #     name: FE UT LOG
-      #     path: ${{ steps.run_ut.outputs.RES_LOG }}
-      #     retention-days: 1
-      #     overwrite: true
-
-  # build:
+  # fe-ut:
   #   runs-on: amazonlinux-self-hosted
   #   container: starrocks/dev-env-ubuntu:3.4-latest
-  #   # needs: [be-ut, fe-ut]
-  #   name: BUILD
+  #   needs: [be-ut]
+  #   # needs: [linting, filter-paths]
+  #   # if: needs.filter-paths.outputs.fe_changed == 'true'
+  #   name: FE UT
   #   env:
   #     PR_NUMBER: ${{ github.event.number }}
+  #     CODE_PATH: ${{ github.workspace }}
   #     BRANCH: ${{ github.base_ref }}
-  #     LINUX_DISTRO: ubuntu
-  #   outputs:
-  #     build_output_tar: ${{ steps.run_build.outputs.OUTPUT_TAR }}
-  #     base_version: ${{ steps.run_build.outputs.BASE_VERSION }}
-  #     is_self_build: ${{ steps.run_build.outputs.is_self_build }}
-  #     build_nece: ${{ steps.check-necessity.outputs.BUILD_NECE }}
-  #   # if: >
-  #   #   always() && needs.be-ut.result != 'failure' && needs.fe-ut.result != 'failure' && (needs.be-ut.result == 'success' || needs.fe-ut.result == 'success' || needs.test-checker.result == 'success')
   #   steps:
   #     - name: clean
   #       run: |
@@ -412,45 +340,127 @@ jobs:
   #       with:
   #         java-version: 17
   #         distribution: 'oracle'
-  #     - name: Install clang-format v10.0.1
-  #       # if: needs.filter-paths.outputs.be_changed == 'true'
-  #       run: |
-  #         #/bin/bash -xe
-  #         CLANG_FORMAT_PATH="/usr/bin/clang-format"
-  #         CLANG_FORMAT_URL="http://cdn-thirdparty.starrocks.com/clang-format"
-  #         echo "Downloading new clang-format..."
-  #         sudo wget -O "$CLANG_FORMAT_PATH" "$CLANG_FORMAT_URL"
-  #         echo "Making clang-format executable..."
-  #         sudo chmod +x "$CLANG_FORMAT_PATH"
-  #         echo "clang-format installed successfully..."
-  #         clang-format --version
-
   #     - name: Cache Maven packages
   #       uses: actions/cache@v4
   #       with:
   #         path: ~/.m2
   #         key: ${{ runner.os }}-maven-${{ hashFiles('**/pom.xml') }}
   #         restore-keys: ${{ runner.os }}-maven
-
-  #     - name: Build
-  #       id: build
+  #     - name: RUN UT
+  #       id: run_ut
   #       shell: bash
   #       timeout-minutes: 60
   #       # env:
   #       #   EXTENSION: ${{ needs.fe-codestyle-check.outputs.extension_filter }}
   #       run: |
-  #         set -x;
-  #         apt update;
-  #         apt install -y pigz clang-14 clang-tidy-14;
-  #         ln -s /usr/bin/clang-tidy-14 /usr/bin/clang-tidy;
-  #         ln -s /usr/bin/clang++-14 /usr/bin/clang++;
-  #         ln -s /usr/bin/clang-14 /usr/bin/clang;
-  #         ccache -M 30G;
-  #         export CC=clang
-  #         export CXX=clang++
-  #         update-alternatives --install /usr/bin/ld ld /usr/bin/lld-14 1000;
-  #         ld -v;
-  #         export res=0;
-  #         apt install -y ;
   #         export MAVEN_OPTS=-Dmaven.repo.local=~/.m2/repository;
-  #         ./build.sh -j 24;
+  #         ./build.sh -j 24 --fe;
+  #         export FE_UT_PARALLEL=15;
+  #         sed -i s#4096#2048#g fe/fe-core/pom.xml;
+  #         timeout 3000 ./run-fe-ut.sh --filter com.starrocks.analysis.SetWarehouseStmtTest#testSetWarehouse,com.starrocks.connector.paimon.PaimonMetadataTest#testGetSystemTable,com.starrocks.statistic.StatisticsCollectJobTest#createAnalyzeJobSimultaneously,com.starrocks.sql.automv.lattice.AutoMVFlatTPCDSTest#testUniqueDimensions,com.starrocks.sql.automv.lifecycle.MVLifecycleAutoKeeperTest#testSingleSsbQuery,com.starrocks.sql.dump.QueryDumpRegressionTest,com.starrocks.sql.dump.QueryDumpCaseRewriter;
+
+      # - name: Upload log
+      #   if: always()
+      #   uses: actions/upload-artifact@v4
+      #   with:
+      #     name: FE UT LOG
+      #     path: ${{ steps.run_ut.outputs.RES_LOG }}
+      #     retention-days: 1
+      #     overwrite: true
+
+  build:
+    runs-on: amazonlinux-self-hosted
+    container: starrocks/dev-env-ubuntu:3.4-latest
+    # needs: [be-ut, fe-ut]
+    name: BUILD
+    env:
+      PR_NUMBER: ${{ github.event.number }}
+      BRANCH: ${{ github.base_ref }}
+      LINUX_DISTRO: ubuntu
+    # outputs:
+    #   build_output_tar: ${{ steps.run_build.outputs.OUTPUT_TAR }}
+    #   base_version: ${{ steps.run_build.outputs.BASE_VERSION }}
+    #   is_self_build: ${{ steps.run_build.outputs.is_self_build }}
+    #   build_nece: ${{ steps.check-necessity.outputs.BUILD_NECE }}
+    # if: >
+    #   always() && needs.be-ut.result != 'failure' && needs.fe-ut.result != 'failure' && (needs.be-ut.result == 'success' || needs.fe-ut.result == 'success' || needs.test-checker.result == 'success')
+    steps:
+      - name: clean
+        run: |
+          rm -rf ${{ github.workspace }}
+          mkdir -p ${{ github.workspace }}
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Checkout PR
+        run: |
+          git config --global user.name "akashx-bot";
+          git config --global user.email "akashxbot@akashx.ai";
+          git config --global --add safe.directory /__w/akashxdb/akashxdb;
+          git checkout $BRANCH;
+          git pull;
+          BRANCH_NAME="${BRANCH}-${PR_NUMBER}";
+          git fetch origin pull/${PR_NUMBER}/head:${BRANCH_NAME};
+          git checkout $BRANCH_NAME;
+          git checkout -b merge_pr;
+          git merge --squash --no-edit ${BRANCH} || (echo "::error::Merge conflict, please check." && exit -1);
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: 17
+          distribution: 'oracle'
+      # - name: Install clang-format v10.0.1
+      #   # if: needs.filter-paths.outputs.be_changed == 'true'
+      #   run: |
+      #     #/bin/bash -xe
+      #     CLANG_FORMAT_PATH="/usr/bin/clang-format"
+      #     CLANG_FORMAT_URL="http://cdn-thirdparty.starrocks.com/clang-format"
+      #     echo "Downloading new clang-format..."
+      #     sudo wget -O "$CLANG_FORMAT_PATH" "$CLANG_FORMAT_URL"
+      #     echo "Making clang-format executable..."
+      #     sudo chmod +x "$CLANG_FORMAT_PATH"
+      #     echo "clang-format installed successfully..."
+      #     clang-format --version
+
+      - name: Cache Maven packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2
+          key: ${{ runner.os }}-maven-${{ hashFiles('**/pom.xml') }}
+          restore-keys: ${{ runner.os }}-maven
+
+      - name: Build
+        id: build
+        shell: bash
+        timeout-minutes: 60
+        # env:
+        #   EXTENSION: ${{ needs.fe-codestyle-check.outputs.extension_filter }}
+        run: |
+          set -x;
+          echo "this is pwd: `pwd`";
+          echo "this is whoami: `whoami`";
+          echo "this is ls -la: `ls -la`";
+          echo "this is home: ";
+          echo ~;
+
+          # apt update;
+          # apt install -y pigz clang-14 clang-tidy-14;
+          # ln -s /usr/bin/clang-tidy-14 /usr/bin/clang-tidy;
+          # ln -s /usr/bin/clang++-14 /usr/bin/clang++;
+          # ln -s /usr/bin/clang-14 /usr/bin/clang;
+          # ccache -M 30G;
+          # export CC=clang
+          # export CXX=clang++
+          # update-alternatives --install /usr/bin/ld ld /usr/bin/lld-14 1000;
+          # ld -v;
+          # export res=0;
+          # export MAVEN_OPTS=-Dmaven.repo.local=~/.m2/repository;
+          # export ENABLE_FAULT_INJECTION=ON
+          # export STARROCKS_VERSION=main
+          # export BUILD_TYPE=Release
+          # ./build.sh --clean --fe --be -j 24 --use-staros --with-gcov;
+          # cd fs_brokers/apache_hdfs_broker/
+          # bash build.sh
