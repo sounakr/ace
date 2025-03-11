@@ -210,6 +210,7 @@ jobs:
           export GTEST_PARALLEL_OPTIONS="-w 24 -d /root/log";
           export GTEST_FILTER="-LakeTabletManagerTest.tablet_schema_load:HdfsScannerTest.TestParquetTimestampToDatetime:LakePrimaryKeyConsistencyTest.test_random_seed_pk_consistency:*.SLOW_*";
           ccache -M 30G;
+          ulimit -n 65535
           # ./build.sh -j 24 --be
           ./run-be-ut.sh -j 24 --gtest_filter $GTEST_FILTER;
 
