@@ -203,7 +203,7 @@ jobs:
           export res=0;
           mkdir /root/log;
           mkdir /root/.cache;
-          ls -l /root;
+          ls -al /root;
           git clone https://github.com/google/gtest-parallel.git;
           cp ./gtest-parallel/gtest-parallel /root/.cache;
           export GTEST_PARALLEL="./gtest-parallel/gtest-parallel";
