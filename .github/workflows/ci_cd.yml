@@ -421,4 +421,4 @@ jobs:
         #   EXTENSION: ${{ needs.fe-codestyle-check.outputs.extension_filter }}
         run: |
           export MAVEN_OPTS=-Dmaven.repo.local=~/.m2/repository;
-          ./build.sh -j 24 --clean --with-gcov;
+          ./build.sh -j 24;
