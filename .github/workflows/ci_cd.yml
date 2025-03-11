@@ -445,6 +445,12 @@ jobs:
           echo "this is ls -la: `ls -la`";
           echo "this is home: ";
           echo ~;
+          echo "this is GITHUB_WORKSPACE: $GITHUB_WORKSPACE";
+          cd fe;
+          echo "this is pwd: `pwd`";
+          cd $GITHUB_WORKSPACE;
+          echo "this is pwd: `pwd`";
+
 
           # apt update;
           # apt install -y pigz clang-14 clang-tidy-14;
