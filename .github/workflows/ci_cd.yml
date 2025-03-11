@@ -443,7 +443,7 @@ jobs:
           export ENABLE_FAULT_INJECTION=ON
           export STARROCKS_VERSION=main
           export BUILD_TYPE=Release
-          ./build.sh --clean --fe --be -j 24 --use-staros --with-gcov;
+          ./build.sh --clean --fe --be -j 24 --use-staros;
           cd fs_brokers/apache_hdfs_broker/
           bash build.sh
           mv mv output/apache_hdfs_broker $GITHUB_WORKSPACE/output/
