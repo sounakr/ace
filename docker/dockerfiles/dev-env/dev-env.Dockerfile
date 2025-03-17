@@ -1,9 +1,9 @@
-# This docker file build the AkashX development environment with all the tooling, dependencies libraries and
+# This docker file build the StarRocks development environment with all the tooling, dependencies libraries and
 # maven dependencies pre-installed.
 # Please run this command from the git repo root directory to build:
 #    # load STARLET_ARTIFACTS_TAG env
 #    . thirdparty/starlet-artifacts-version.sh
-#    DOCKER_BUILDKIT=1 docker build --rm=true --build-arg starlet_tag=$STARLET_ARTIFACTS_TAG -f docker/dockerfiles/dev-env/dev-env.Dockerfile -t akashxcloud/dev-env-ubuntu:<tag> .
+#    DOCKER_BUILDKIT=1 docker build --rm=true --build-arg starlet_tag=$STARLET_ARTIFACTS_TAG -f docker/dockerfiles/dev-env/dev-env.Dockerfile -t starrocks/dev-env-ubuntu:<tag> .
 #
 #  `distro` argument can be specified to build for a different linux distribution other than default `ubuntu`.
 #  For example, build centos7 dev-env with following commands
@@ -30,8 +30,9 @@ ARG GITHUB_TOKEN
 # the root directory to build the project
 ARG BUILD_ROOT=/build
 
-FROM akashxcloud/toolchains-${distro}:main-20240831 as base
+FROM starrocks/toolchains-${distro}:main-20240831 as base
 ENV STARROCKS_THIRDPARTY=/var/local/thirdparty
+
 
 WORKDIR /
 
@@ -45,11 +46,12 @@ ARG BUILD_ROOT
 
 COPY . $BUILD_ROOT
 RUN if test "x$predownload_thirdparty" = "xtrue" ; then \
-        wget --progress=dot:mega --tries=3 --read-timeout=60 --connect-timeout=15 --no-check-certificate ${thirdparty_url} -O thirdparty.tar ; \
-        mkdir -p ${BUILD_ROOT}/thirdparty/src && tar -xf thirdparty.tar -C ${BUILD_ROOT}/thirdparty/src ; \
+    wget --progress=dot:mega --tries=3 --read-timeout=60 --connect-timeout=15 --no-check-certificate ${thirdparty_url} -O thirdparty.tar ; \
+    mkdir -p ${BUILD_ROOT}/thirdparty/src && tar -xf thirdparty.tar -C ${BUILD_ROOT}/thirdparty/src ; \
     fi
 RUN mkdir -p $STARROCKS_THIRDPARTY/installed && cd ${BUILD_ROOT}/thirdparty && \
-     PARALLEL=`nproc` GH_TOKEN=${GITHUB_TOKEN} ./build-thirdparty.sh && cp -r installed $STARROCKS_THIRDPARTY/
+    PARALLEL=`nproc` GH_TOKEN=${GITHUB_TOKEN} ./build-thirdparty.sh && cp -r installed $STARROCKS_THIRDPARTY/
+
 # create empty maven directories
 RUN mkdir -p /root/.m2 /root/.mvn
 
@@ -58,8 +60,8 @@ FROM builder_stage1 as build_prebuild_mvn_true
 ARG BUILD_ROOT
 # set the maven settings and download the dependency jars
 RUN cp -a ${BUILD_ROOT}/docker/dockerfiles/dev-env/mvn/* /root/.mvn/ ; \
-        export MAVEN_OPTS='-Dmaven.artifact.threads=128' ; cd ${BUILD_ROOT} ; ./build.sh --fe || true ; \
-        cd java-extensions ; mvn package -DskipTests || true
+    export MAVEN_OPTS='-Dmaven.artifact.threads=128' ; cd ${BUILD_ROOT} ; ./build.sh --fe || true ; \
+    cd java-extensions ; mvn package -DskipTests || true
 
 FROM builder_stage1 as build_prebuild_mvn_false
 # do nothing
@@ -77,12 +79,59 @@ ARG BUILD_ROOT
 # remove unnecessary and big starlet dependencies
 COPY --from=builder_stage1 ${BUILD_ROOT}/docker/dockerfiles/dev-env/starlet_exclude.txt .
 RUN while read line; do \
-        if [[ "$line" == \#* ]] ; then \
-            continue ; \
-        fi ; \
-        rm -rvf /release/$line ; \
+    if [[ "$line" == \#* ]] ; then \
+    continue ; \
+    fi ; \
+    rm -rvf /release/$line ; \
     done < starlet_exclude.txt
 
+FROM base as builder_stage2
+
+RUN apt-get update && apt-get install -y ninja-build && apt-get install -y build-essential && apt-get install -y curl && apt-get install -y gdb && apt-get install -y git
+RUN ninja --version
+
+
+# Set non-interactive mode to avoid interactive prompts during package installation
+ENV DEBIAN_FRONTEND=noninteractive
+
+# Update the package list and install prerequisites
+RUN apt-get update && apt-get install -y \
+    build-essential \
+    curl \
+    file \
+    git \
+    sudo \
+    && rm -rf /var/lib/apt/lists/*
+
+# Create a non-root user and grant sudo access
+RUN useradd -m -s /bin/bash brew && echo "brew ALL=(ALL) NOPASSWD:ALL" >> /etc/sudoers
+
+# Create the Homebrew directory and give ownership to the non-root user
+RUN mkdir -p /home/linuxbrew/.linuxbrew && chown -R brew:brew /home/linuxbrew
+
+# Switch to the non-root user
+USER brew
+WORKDIR /home/brew
+
+# Set the Homebrew installation directory
+ENV HOMEBREW_PREFIX="/home/linuxbrew/.linuxbrew"
+ENV PATH="${HOMEBREW_PREFIX}/bin:${HOMEBREW_PREFIX}/sbin:${PATH}"
+
+# Install Homebrew
+RUN git clone https://github.com/Homebrew/brew ${HOMEBREW_PREFIX}/Homebrew && \
+    mkdir ${HOMEBREW_PREFIX}/bin && \
+    ln -s ${HOMEBREW_PREFIX}/Homebrew/bin/brew ${HOMEBREW_PREFIX}/bin/brew && \
+    eval "$(${HOMEBREW_PREFIX}/bin/brew shellenv)" && \
+    brew update && \
+    brew upgrade
+
+# Install CMake using Homebrew
+RUN brew install cmake openjdk
+
+# Verify installation
+RUN cmake --version
+
+USER root 
 
 FROM base as dev-env
 # Final stage: collect all artifacts
@@ -90,10 +139,23 @@ ARG commit_id
 LABEL org.opencontainers.image.source="https://github.com/StarRocks/starrocks"
 LABEL com.starrocks.commit=${commit_id:-"UNKNOWN"}
 ENV STARLET_INSTALL_DIR=$STARROCKS_THIRDPARTY/installed/starlet
-ENV PATH=$STARROCKS_GCC_HOME/bin:$PATH
+ENV CMAKE_GENERATOR=Ninja
+ENV JAVA_HOME=/home/linuxbrew/.linuxbrew/Cellar/openjdk/23.0.2
+
+# Set the Homebrew installation directory
+ENV HOMEBREW_PREFIX="/home/linuxbrew/.linuxbrew"
+ENV PATH=$STARROCKS_GCC_HOME/bin:${HOMEBREW_PREFIX}/bin:${HOMEBREW_PREFIX}/sbin:$PATH
 
 # Copy third-party dependencies
 COPY --from=build_stage2 $STARROCKS_THIRDPARTY $STARROCKS_THIRDPARTY
+# 
+COPY --from=builder_stage2 /home /home
+
+RUN update-alternatives --install /usr/bin/java java /home/linuxbrew/.linuxbrew/Cellar/openjdk/23.0.2/bin/java 1 \
+    && update-alternatives --set java /home/linuxbrew/.linuxbrew/Cellar/openjdk/23.0.2/bin/java
+
+
+COPY --from=builder_stage2 /etc/sudoers /etc/sudoers
 # Copy maven dependencies
 COPY --from=build_stage2 /root/.m2 /root/.m2/
 COPY --from=build_stage2 /root/.mvn /root/.mvn/
