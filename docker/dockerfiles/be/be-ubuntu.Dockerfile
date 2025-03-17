@@ -1,8 +1,8 @@
-# This docker file build the Starrocks be ubuntu image
+# This docker file build the AkashX be ubuntu image
 # Please run this command from the git repo root directory to build:
 #
 #   - Use artifact image to package runtime container:
-#     > DOCKER_BUILDKIT=1 docker build --build-arg ARTIFACT_SOURCE=image --build-arg ARTIFACTIMAGE=starrocks/artifacts-ubuntu:latest -f docker/dockerfiles/be/be-ubuntu.Dockerfile -t be-ubuntu:latest .
+#     > DOCKER_BUILDKIT=1 docker build --build-arg ARTIFACT_SOURCE=image --build-arg ARTIFACTIMAGE=akashxcloud/artifacts-ubuntu:latest -f docker/dockerfiles/be/be-ubuntu.Dockerfile -t be-ubuntu:latest .
 #   - Use locally build artifacts to package runtime container:
 #     > DOCKER_BUILDKIT=1 docker build --build-arg ARTIFACT_SOURCE=local --build-arg LOCAL_REPO_PATH=. -f docker/dockerfiles/be/be-ubuntu.Dockerfile -t be-ubuntu:latest .
 #
@@ -16,7 +16,7 @@ ARG RUN_AS_USER=root
 ARG USER=starrocks
 
 
-ARG ARTIFACTIMAGE=starrocks/artifacts-ubuntu:latest
+ARG ARTIFACTIMAGE=akashxcloud/artifacts-ubuntu:latest
 FROM ${ARTIFACTIMAGE} as artifacts-from-image
 
 # create a docker build stage that copy locally build artifacts

@@ -1,9 +1,9 @@
-# This docker file build the StarRocks development environment with all the tooling, dependencies libraries and
+# This docker file build the AkashX development environment with all the tooling, dependencies libraries and
 # maven dependencies pre-installed.
 # Please run this command from the git repo root directory to build:
 #    # load STARLET_ARTIFACTS_TAG env
 #    . thirdparty/starlet-artifacts-version.sh
-#    DOCKER_BUILDKIT=1 docker build --rm=true --build-arg starlet_tag=$STARLET_ARTIFACTS_TAG -f docker/dockerfiles/dev-env/dev-env.Dockerfile -t starrocks/dev-env-ubuntu:<tag> .
+#    DOCKER_BUILDKIT=1 docker build --rm=true --build-arg starlet_tag=$STARLET_ARTIFACTS_TAG -f docker/dockerfiles/dev-env/dev-env.Dockerfile -t akashxcloud/dev-env-ubuntu:<tag> .
 #
 #  `distro` argument can be specified to build for a different linux distribution other than default `ubuntu`.
 #  For example, build centos7 dev-env with following commands
@@ -30,7 +30,7 @@ ARG GITHUB_TOKEN
 # the root directory to build the project
 ARG BUILD_ROOT=/build
 
-FROM starrocks/toolchains-${distro}:main-20240831 as base
+FROM akashxcloud/toolchains-${distro}:main-20240831 as base
 ENV STARROCKS_THIRDPARTY=/var/local/thirdparty
 
 WORKDIR /

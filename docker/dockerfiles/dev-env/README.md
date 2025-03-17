@@ -8,32 +8,32 @@ party dependencies.
 
 ### 1.1 Build ubuntu dev env image
 ```
-DOCKER_BUILDKIT=1 docker build --rm=true -f dev-env.Dockerfile -t ghcr.io/OWNER/starrocks/dev-env-ubuntu:<tag> ../../..
+DOCKER_BUILDKIT=1 docker build --rm=true -f dev-env.Dockerfile -t akashxcloud/dev-env-ubuntu:<tag> ../../..
 ```
 E.g.:
 ```shell
-DOCKER_BUILDKIT=1 docker build --rm=true -f dev-env.Dockerfile -t ghcr.io/starrocks/starrocks/dev-env-ubuntu:main ../../..
+DOCKER_BUILDKIT=1 docker build --rm=true -f dev-env.Dockerfile -t akashxcloud/dev-env-ubuntu:main ../../..
 ```
 ### 1.2 Build centos7 dev env image
 ```
-DOCKER_BUILDKIT=1 docker build --rm=true --build-arg distro=centos7 -f dev-env.Dockerfile -t ghcr.io/OWNER/starrocks/dev-env-centos7:<tag> ../../..
+DOCKER_BUILDKIT=1 docker build --rm=true --build-arg distro=centos7 -f dev-env.Dockerfile -t akashxcloud/dev-env-centos7:<tag> ../../..
 ```
 E.g.:
 ```shell
-DOCKER_BUILDKIT=1 docker build --rm=true --build-arg distro=centos7 -f dev-env.Dockerfile -t ghcr.io/starrocks/starrocks/dev-env-centos7:main ../../..
+DOCKER_BUILDKIT=1 docker build --rm=true --build-arg distro=centos7 -f dev-env.Dockerfile -t akashxcloud/dev-env-centos7:main ../../..
 ```
 ### 1.3 Build ubuntu dev env image with a Github token
 ```
-DOCKER_BUILDKIT=1 docker build --rm=true --build-arg GITHUB_TOKEN=${GITHUB_TOKEN} -f dev-env.Dockerfile -t ghcr.io/OWNER/starrocks/dev-env-ubuntu:<tag> ../../..
+DOCKER_BUILDKIT=1 docker build --rm=true --build-arg GITHUB_TOKEN=${GITHUB_TOKEN} -f dev-env.Dockerfile -t akashxcloud/dev-env-ubuntu:<tag> ../../..
 ```
 
 ## 2 Publish image to ghcr
 ```
-docker push ghcr.io/OWNER/starrocks/dev-env-ubuntu:<tag>
-docker push ghcr.io/OWNER/starrocks/dev-env-centos7:<tag>
+docker push akashxcloud/dev-env-ubuntu:<tag>
+docker push akashxcloud/dev-env-centos7:<tag>
 ```
 E.g.:
 ```shell
-docker push ghcr.io/starrocks/starrocks/dev-env-ubuntu:main
-docker push ghcr.io/starrocks/starrocks/dev-env-centos7:main
+docker push akashxcloud/dev-env-ubuntu:main
+docker push akashxcloud/dev-env-centos7:main
 ```

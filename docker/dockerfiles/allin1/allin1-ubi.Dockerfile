@@ -12,7 +12,7 @@
 ARG ARTIFACT_SOURCE=image
 ARG WITH_DEBUG_INFO=false
 
-ARG ARTIFACTIMAGE=starrocks/artifacts-centos7:latest
+ARG ARTIFACTIMAGE=akashxcloud/artifacts-centos7:latest
 FROM ${ARTIFACTIMAGE} as artifacts-from-image
 
 # create a docker build stage that copy locally build artifacts
