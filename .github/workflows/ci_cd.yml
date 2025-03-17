@@ -449,5 +449,30 @@ jobs:
           bash build.sh
           mv output/apache_hdfs_broker $GITHUB_WORKSPACE/output/
           cd $GITHUB_WORKSPACE;
-          tar --use-compress-program=pigz -cpf akashxdb-1d0e06b.tar.gz output
+          tar --use-compress-program=pigz -cpf akashxdb.tar.gz output
           ls -la
+
+      - name: Upload tar.gz file
+        uses: actions/upload-artifact@v4
+        with:
+          name: akashxdb-tarball
+          path: akashxdb.tar.gz
+
+  downloadtar:
+    runs-on: amazonlinux-self-hosted
+    needs: [build]
+    steps:
+      - name: Download akashxdb tarball
+        uses: actions/download-artifact@v4
+        with:
+          name: akashxdb-tarball
+
+      - name: Extract tarball
+        run: |
+          echo "----------------------------";
+          ls -la;
+          echo "----------------------------";
+          tar -xpf akashxdb.tar.gz;
+          echo "----------------------------";
+          ls -la;
+          echo "----------------------------";
