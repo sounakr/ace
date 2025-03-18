@@ -126,7 +126,7 @@ RUN git clone https://github.com/Homebrew/brew ${HOMEBREW_PREFIX}/Homebrew && \
     brew upgrade
 
 # Install CMake using Homebrew
-RUN brew install cmake openjdk
+RUN brew install cmake openjdk@17
 
 # Verify installation
 RUN cmake --version
@@ -140,7 +140,7 @@ LABEL org.opencontainers.image.source="https://github.com/StarRocks/starrocks"
 LABEL com.starrocks.commit=${commit_id:-"UNKNOWN"}
 ENV STARLET_INSTALL_DIR=$STARROCKS_THIRDPARTY/installed/starlet
 ENV CMAKE_GENERATOR=Ninja
-ENV JAVA_HOME=/home/linuxbrew/.linuxbrew/Cellar/openjdk/23.0.2
+ENV JAVA_HOME=/home/linuxbrew/.linuxbrew/Cellar/openjdk/17
 
 # Set the Homebrew installation directory
 ENV HOMEBREW_PREFIX="/home/linuxbrew/.linuxbrew"
@@ -151,8 +151,8 @@ COPY --from=build_stage2 $STARROCKS_THIRDPARTY $STARROCKS_THIRDPARTY
 # 
 COPY --from=builder_stage2 /home /home
 
-RUN update-alternatives --install /usr/bin/java java /home/linuxbrew/.linuxbrew/Cellar/openjdk/23.0.2/bin/java 1 \
-    && update-alternatives --set java /home/linuxbrew/.linuxbrew/Cellar/openjdk/23.0.2/bin/java
+RUN update-alternatives --install /usr/bin/java java /home/linuxbrew/.linuxbrew/Cellar/openjdk/17/bin/java 1 \
+    && update-alternatives --set java /home/linuxbrew/.linuxbrew/Cellar/openjdk/17/bin/java
 
 
 COPY --from=builder_stage2 /etc/sudoers /etc/sudoers
