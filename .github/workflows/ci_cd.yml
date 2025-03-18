@@ -461,7 +461,7 @@ jobs:
           mv output/apache_hdfs_broker $GITHUB_WORKSPACE/output/
           cd $GITHUB_WORKSPACE;
           TAR_NAME="akashxdb-${VERSION}-${GIT_SHA}.tar.gz";
-          echo "TAR_NAME=$VERSION" >> $GITHUB_ENV
+          echo "TAR_NAME=$TAR_NAME" >> $GITHUB_ENV
           tar --use-compress-program=pigz -cpf $TAR_NAME output;
           ls -la;
 
