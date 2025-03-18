@@ -454,8 +454,8 @@ jobs:
           export ENABLE_FAULT_INJECTION=ON
           export STARROCKS_VERSION=main
           export BUILD_TYPE=Release
-          # ./build.sh --clean --fe --be -j 24 --use-staros;
-          ./build.sh -j 12 --fe --be --clean  --enable-shared-data;
+          ./build.sh --clean --fe --be -j 24 --use-staros;
+          # ./build.sh -j 12 --fe --be --clean  --enable-shared-data;
           cd fs_brokers/apache_hdfs_broker/
           bash build.sh
           mv output/apache_hdfs_broker $GITHUB_WORKSPACE/output/
@@ -477,7 +477,7 @@ jobs:
           AWS_DEFAULT_REGION: ${{ secrets.AWS_DEFAULT_REGION }}
         run: |
           aws s3 ls;
-          aws s3 cp $TAR_NAME s3://akashx-artifacts/akashxdb/$VERSION/$TAR_NAME;
+          aws s3 cp ${TAR_NAME} s3://akashx-artifacts/akashxdb/${VERSION}/${TAR_NAME} --recursive;
           aws s3 ls s3://akashx-artifacts/akashxdb/$VERSION/
         
   # dockerbuild:
