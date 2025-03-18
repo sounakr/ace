@@ -451,6 +451,17 @@ jobs:
           cd $GITHUB_WORKSPACE;
           tar --use-compress-program=pigz -cpf akashxdb.tar.gz output
           ls -la
+      
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Docker Build and Push
+        run: |
+          DOCKER_BUILDKIT=1 docker build --build-arg ARTIFACT_SOURCE=local --build-arg LOCAL_REPO_PATH=. -f docker/dockerfiles/allin1/allin1-ubuntu.Dockerfile -t akashxcloud/akashxdb-ubuntu-test:latest .
+          docker image ls
+          docker push akashxcloud/akashxdb-ubuntu-test:latest
 
       - name: Upload tar.gz file
         uses: actions/upload-artifact@v4
@@ -458,21 +469,23 @@ jobs:
           name: akashxdb-tarball
           path: akashxdb.tar.gz
 
-  downloadtar:
-    runs-on: amazonlinux-self-hosted
-    needs: [build]
-    steps:
-      - name: Download akashxdb tarball
-        uses: actions/download-artifact@v4
-        with:
-          name: akashxdb-tarball
+  # downloadtar:
+  #   runs-on: amazonlinux-self-hosted
+  #   needs: [build]
+  #   steps:
+  #     - name: Download akashxdb tarball
+  #       uses: actions/download-artifact@v4
+  #       with:
+  #         name: akashxdb-tarball
 
-      - name: Extract tarball
-        run: |
-          echo "----------------------------";
-          ls -la;
-          echo "----------------------------";
-          tar -xpf akashxdb.tar.gz;
-          echo "----------------------------";
-          ls -la;
-          echo "----------------------------";
+
+  #     - name: Extract tarball
+  #       run: |
+  #         echo "----------------------------";
+  #         ls -la;
+  #         echo "----------------------------";
+  #         tar -xpf akashxdb.tar.gz;
+  #         echo "----------------------------";
+  #         ls -la;
+  #         echo "----------------------------";
+    
