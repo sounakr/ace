@@ -457,6 +457,7 @@ jobs:
 
       - name: Docker Build and Push
         run: |
+          docker version
           DOCKER_BUILDKIT=1 docker build --build-arg ARTIFACT_SOURCE=local --build-arg LOCAL_REPO_PATH=. -f docker/dockerfiles/allin1/allin1-ubuntu.Dockerfile -t akashxcloud/akashxdb-ubuntu-test:latest .
           docker image ls
           docker push akashxcloud/akashxdb-ubuntu-test:latest
