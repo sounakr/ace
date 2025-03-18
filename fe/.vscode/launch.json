@@ -32,7 +32,7 @@
                 "${workspaceFolder}/fe-core/src/main/java"
             ],
             "env": {
-                "JAVA_HOME": "/usr/lib/jvm/java-22-openjdk",
+                "JAVA_HOME": "/usr/lib/jvm/java-11-openjdk-arm64",
                 "STARROCKS_VERSION": "3.1"
             }
         }
