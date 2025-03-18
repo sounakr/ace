@@ -468,7 +468,7 @@ jobs:
       - name: Install AWS CLI
         run: |
           apt update;
-          apt install python3-pip;
+          apt install -y python3-pip;
           pip3 install awscli;
       - name: Copy Artifact to S3
         env:
