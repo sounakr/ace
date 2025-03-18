@@ -24,7 +24,7 @@
 //
 {
       "name": "AkashxDB Development",
-      "image": "starrocks/dev-env-ubuntu:3.4-latest",
+      "image": "akashcloud/dev-env-ubuntu:latest",
       "postCreateCommand": " apt-get update && apt-get install -y wget && bash /workspaces/${localWorkspaceFolderBasename}/.devcontainer/setup.sh && java -version",
       "customizations": {
             "jetbrains": {
