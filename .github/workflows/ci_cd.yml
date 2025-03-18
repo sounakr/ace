@@ -370,7 +370,7 @@ jobs:
 
   build:
     runs-on: amazonlinux-self-hosted
-    # container: starrocks/dev-env-ubuntu:3.4-latest
+    container: starrocks/dev-env-ubuntu:3.4-latest
     # needs: [be-ut, fe-ut]
     name: BUILD
     env:
@@ -385,91 +385,134 @@ jobs:
     # if: >
     #   always() && needs.be-ut.result != 'failure' && needs.fe-ut.result != 'failure' && (needs.be-ut.result == 'success' || needs.fe-ut.result == 'success' || needs.test-checker.result == 'success')
     steps:
-      # - name: clean
-      #   run: |
-      #     rm -rf ${{ github.workspace }}
-      #     mkdir -p ${{ github.workspace }}
-      # - name: Checkout Code
-      #   uses: actions/checkout@v4
-      #   with:
-      #     fetch-depth: 0
-
-      # - name: Checkout PR
-      #   run: |
-      #     git config --global user.name "akashx-bot"; #     git config --global user.email "akashxbot@akashx.ai"; #     git config --global --add safe.directory /__w/akashxdb/akashxdb;
-      #     git checkout $BRANCH;
-      #     git pull;
-      #     BRANCH_NAME="${BRANCH}-${PR_NUMBER}";
-      #     git fetch origin pull/${PR_NUMBER}/head:${BRANCH_NAME};
-      #     git checkout $BRANCH_NAME;
-      #     git checkout -b merge_pr;
-      #     git merge --squash --no-edit ${BRANCH} || (echo "::error::Merge conflict, please check." && exit -1);
-
-      # - name: Set up JDK 17
-      #   uses: actions/setup-java@v4
-      #   with:
-      #     java-version: 17
-      #     distribution: 'oracle'
-
-      # - name: Cache Maven packages
-      #   uses: actions/cache@v4
-      #   with:
-      #     path: ~/.m2
-      #     key: ${{ runner.os }}-maven-${{ hashFiles('**/pom.xml') }}
-      #     restore-keys: ${{ runner.os }}-maven
-
-      # - name: Build
-      #   id: build
-      #   shell: bash
-      #   timeout-minutes: 60
-      #   # env:
-      #   #   EXTENSION: ${{ needs.fe-codestyle-check.outputs.extension_filter }}
-      #   run: |
-      #     set -x;
-      #     apt update;
-      #     apt install -y pigz clang-14 clang-tidy-14;
-      #     ln -s /usr/bin/clang-tidy-14 /usr/bin/clang-tidy;
-      #     ln -s /usr/bin/clang++-14 /usr/bin/clang++;
-      #     ln -s /usr/bin/clang-14 /usr/bin/clang;
-      #     ccache -M 30G;
-      #     export CC=clang
-      #     export CXX=clang++
-      #     update-alternatives --install /usr/bin/ld ld /usr/bin/lld-14 1000;
-      #     ld -v;
-      #     export res=0;
-      #     export MAVEN_OPTS=-Dmaven.repo.local=~/.m2/repository;
-      #     export ENABLE_FAULT_INJECTION=ON
-      #     export STARROCKS_VERSION=main
-      #     export BUILD_TYPE=Release
-      #     # ./build.sh --clean --fe --be -j 24 --use-staros;
-      #     ./build.sh -j 12 --fe --be --clean  --enable-shared-data;
-      #     cd fs_brokers/apache_hdfs_broker/
-      #     bash build.sh
-      #     mv output/apache_hdfs_broker $GITHUB_WORKSPACE/output/
-      #     cd $GITHUB_WORKSPACE;
-      #     tar --use-compress-program=pigz -cpf akashxdb.tar.gz output
-      #     ls -la
-      
-      # - name: Login to Docker Hub
-      #   run: echo ${{ secrets.DOCKERHUB_TOKEN }} | docker login --username ${{ vars.DOCKERHUB_USERNAME }} --password-stdin
-      - name: Set up Docker Buildx
-        id: buildx
-        uses: docker/setup-buildx-action@v3
-
-      # - name: Login to ghcr
-      #   if: github.event_name != 'pull_request'
-      #   uses: docker/login-action@v2
-      #   with:
-      #     registry: ghcr.io
-      #     username: ${{ github.repository_owner }}
-      #     password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Docker Build and Push
+      - name: clean
         run: |
-          docker version;
-          # DOCKER_BUILDKIT=1 docker build --build-arg ARTIFACT_SOURCE=local --build-arg LOCAL_REPO_PATH=. -f docker/dockerfiles/allin1/allin1-ubuntu.Dockerfile -t akashxcloud/akashxdb-ubuntu-test:latest .
-          # docker image ls
-          # docker push akashxcloud/akashxdb-ubuntu-test:latest
+          rm -rf ${{ github.workspace }}
+          mkdir -p ${{ github.workspace }}
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Read version from VERSION file
+        id: version
+        run: |
+          VERSION=$(cat VERSION)
+          echo "VERSION=$VERSION" >> $GITHUB_ENV
+      - name: Get Git SHA
+        id: sha
+        run: |
+          GIT_SHA=$(git rev-parse --short HEAD)
+          echo "GIT_SHA=$GIT_SHA" >> $GITHUB_ENV
+
+      - name: Checkout PR
+        run: |
+          git config --global user.name "akashx-bot";
+          git config --global user.email "akashxbot@akashx.ai";
+          git config --global --add safe.directory /__w/akashxdb/akashxdb;
+          git checkout $BRANCH;
+          git pull;
+          BRANCH_NAME="${BRANCH}-${PR_NUMBER}";
+          git fetch origin pull/${PR_NUMBER}/head:${BRANCH_NAME};
+          git checkout $BRANCH_NAME;
+          git checkout -b merge_pr;
+          git merge --squash --no-edit ${BRANCH} || (echo "::error::Merge conflict, please check." && exit -1);
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: 17
+          distribution: 'oracle'
+
+      - name: Cache Maven packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2
+          key: ${{ runner.os }}-maven-${{ hashFiles('**/pom.xml') }}
+          restore-keys: ${{ runner.os }}-maven
+
+      - name: Build
+        id: build
+        shell: bash
+        timeout-minutes: 60
+        # env:
+        #   EXTENSION: ${{ needs.fe-codestyle-check.outputs.extension_filter }}
+        run: |
+          set -x;
+          apt update;
+          apt install -y pigz clang-14 clang-tidy-14;
+          ln -s /usr/bin/clang-tidy-14 /usr/bin/clang-tidy;
+          ln -s /usr/bin/clang++-14 /usr/bin/clang++;
+          ln -s /usr/bin/clang-14 /usr/bin/clang;
+          ccache -M 30G;
+          export CC=clang
+          export CXX=clang++
+          update-alternatives --install /usr/bin/ld ld /usr/bin/lld-14 1000;
+          ld -v;
+          export res=0;
+          export MAVEN_OPTS=-Dmaven.repo.local=~/.m2/repository;
+          export ENABLE_FAULT_INJECTION=ON
+          export STARROCKS_VERSION=main
+          export BUILD_TYPE=Release
+          # ./build.sh --clean --fe --be -j 24 --use-staros;
+          ./build.sh -j 12 --fe --be --clean  --enable-shared-data;
+          cd fs_brokers/apache_hdfs_broker/
+          bash build.sh
+          mv output/apache_hdfs_broker $GITHUB_WORKSPACE/output/
+          cd $GITHUB_WORKSPACE;
+          TAR_NAME="akashxdb-${VERSION}-${GIT_SHA}.tar.gz";
+          echo "TAR_NAME=$VERSION" >> $GITHUB_ENV
+          tar --use-compress-program=pigz -cpf $TAR_NAME output;
+          ls -la;
+
+      - name: Install AWS CLI
+        run: |
+          python -m pip install --upgrade pip
+          pip install awscli
+      - name: Copy Artifact to S3
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: ${{ secrets.AWS_DEFAULT_REGION }}
+        run: |
+          aws s3 ls;
+          aws s3 cp $TAR_NAME s3://akashx-artifacts/akashxdb/$VERSION/$TAR_NAME;
+          aws s3 ls s3://akashx-artifacts/akashxdb/$VERSION/
+        
+  # dockerbuild:
+  #   runs-on: amazonlinux-self-hosted
+  #   needs: build
+  #   steps:
+  #     - name: Checkout Code
+  #       uses: actions/checkout@v4
+  #       with:
+  #         fetch-depth: 0
+
+  #     - name: Checkout PR
+  #       run: |
+  #         git config --global user.name "akashx-bot";
+  #         git config --global user.email "akashxbot@akashx.ai";
+  #         git config --global --add safe.directory /__w/akashxdb/akashxdb;
+  #         git checkout $BRANCH;
+  #         git pull;
+  #         BRANCH_NAME="${BRANCH}-${PR_NUMBER}";
+  #         git fetch origin pull/${PR_NUMBER}/head:${BRANCH_NAME};
+  #         git checkout $BRANCH_NAME;
+  #         git checkout -b merge_pr;
+  #         git merge --squash --no-edit ${BRANCH} || (echo "::error::Merge conflict, please check." && exit -1);
+
+  #     - name: Login to Docker Hub
+  #       uses: docker/login-action@v3
+  #       with:
+  #         username: ${{ vars.DOCKERHUB_USERNAME }}
+  #         password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+  #     - name: Docker Build and Push
+  #       run: |
+  #         docker version;
+  #         DOCKER_BUILDKIT=1 docker build --build-arg ARTIFACT_SOURCE=local --build-arg LOCAL_REPO_PATH=. -f docker/dockerfiles/allin1/allin1-ubuntu.Dockerfile -t akashxcloud/akashxdb-ubuntu-test:latest .;
+  #         docker image ls;
+  #         # docker push akashxcloud/akashxdb-ubuntu-test:latest
 
       # - name: Upload tar.gz file
       #   uses: actions/upload-artifact@v4
