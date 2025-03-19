@@ -476,6 +476,8 @@ jobs:
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           AWS_DEFAULT_REGION: ${{ secrets.AWS_DEFAULT_REGION }}
         run: |
+          set -x;
+          ls -la
           aws s3 ls;
           aws s3 cp ./${TAR_NAME} s3://akashx-artifacts/akashxdb/${VERSION}/${TAR_NAME} --recursive;
           aws s3 ls s3://akashx-artifacts/akashxdb/$VERSION/
