@@ -539,7 +539,9 @@ jobs:
           docker version;
           DOCKER_BUILDKIT=1 docker build --build-arg ARTIFACT_SOURCE=local --build-arg LOCAL_REPO_PATH=. -f docker/dockerfiles/allin1/allin1-ubuntu.Dockerfile -t akashxcloud/akashxdb-ubuntu-test:${{needs.build.outputs.base_version}}-${{needs.build.outputs.git_sha}} -t akashxcloud/akashxdb-ubuntu-test:latest .;
           docker image ls;
-          # docker push akashxcloud/akashxdb-ubuntu-test:latest
+          docker push akashxcloud/akashxdb-ubuntu-test:${{needs.build.outputs.base_version}}-${{needs.build.outputs.git_sha}}
+          docker push akashxcloud/akashxdb-ubuntu-test:latest
+
 
       # - name: Upload tar.gz file
       #   uses: actions/upload-artifact@v4
