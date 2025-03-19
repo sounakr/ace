@@ -479,7 +479,7 @@ jobs:
           set -x;
           ls -la
           aws s3 ls;
-          aws s3 cp ./${TAR_NAME} s3://akashx-artifacts/akashxdb/${VERSION}/${TAR_NAME} --recursive;
+          aws s3 cp ./${TAR_NAME} s3://akashx-artifacts/akashxdb/${VERSION}/${TAR_NAME};
           aws s3 ls s3://akashx-artifacts/akashxdb/$VERSION/
         
   # dockerbuild:
