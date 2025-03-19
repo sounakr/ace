@@ -384,10 +384,9 @@ jobs:
     # if: >
     #   always() && needs.be-ut.result != 'failure' && needs.fe-ut.result != 'failure' && (needs.be-ut.result == 'success' || needs.fe-ut.result == 'success' || needs.test-checker.result == 'success')
     steps:
-      - name: clean
+      - name: https://github.com/actions/checkout/issues/1720
         run: |
-          rm -rf ${{ github.workspace }}
-          mkdir -p ${{ github.workspace }}
+          chmod -R u+rwX .
       - name: Checkout Code
         uses: actions/checkout@v4
         with:
@@ -485,8 +484,7 @@ jobs:
         
       - name: clean
         run: |
-          rm -rf ${{ github.workspace }}
-          mkdir -p ${{ github.workspace }}
+          rm -rf ${{ github.workspace }}/*
 
   dockerbuild:
     runs-on: amazonlinux-self-hosted
