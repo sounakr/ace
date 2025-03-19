@@ -492,6 +492,10 @@ jobs:
     runs-on: amazonlinux-self-hosted
     needs: build
     steps:
+      - name: https://github.com/actions/checkout/issues/1720
+        run: |
+          chmod -R u+rwX .
+
       - name: Checkout Code
         uses: actions/checkout@v4
         with:
@@ -499,9 +503,8 @@ jobs:
 
       - name: Checkout PR
         run: |
-          git config --global user.name "akashx-bot";
-          git config --global user.email "akashxbot@akashx.ai";
-          git config --global --add safe.directory /__w/akashxdb/akashxdb;
+          git config user.name "akashx-bot";
+          git config user.email "akashxbot@akashx.ai";
           git checkout $BRANCH;
           git pull;
           BRANCH_NAME="${BRANCH}-${PR_NUMBER}";
