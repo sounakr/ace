@@ -377,11 +377,10 @@ jobs:
       PR_NUMBER: ${{ github.event.number }}
       BRANCH: ${{ github.base_ref }}
       LINUX_DISTRO: ubuntu
-    # outputs:
-    #   build_output_tar: ${{ steps.run_build.outputs.OUTPUT_TAR }}
-    #   base_version: ${{ steps.run_build.outputs.BASE_VERSION }}
-    #   is_self_build: ${{ steps.run_build.outputs.is_self_build }}
-    #   build_nece: ${{ steps.check-necessity.outputs.BUILD_NECE }}
+    outputs:
+      build_output_tar: ${{ steps.build.outputs.TAR_NAME }}
+      base_version: ${{ steps.version.outputs.VERSION }}
+      git_sha: ${{ steps.sha.outputs.GIT_SHA }}
     # if: >
     #   always() && needs.be-ut.result != 'failure' && needs.fe-ut.result != 'failure' && (needs.be-ut.result == 'success' || needs.fe-ut.result == 'success' || needs.test-checker.result == 'success')
     steps:
@@ -399,11 +398,13 @@ jobs:
         run: |
           VERSION=$(cat VERSION)
           echo "VERSION=$VERSION" >> $GITHUB_ENV
+          echo "VERSION=$VERSION" >> "$GITHUB_OUTPUT"
       - name: Get Git SHA
         id: sha
         run: |
           GIT_SHA=$(git rev-parse --short HEAD)
           echo "GIT_SHA=$GIT_SHA" >> $GITHUB_ENV
+          echo "GIT_SHA=$GIT_SHA" >> "$GITHUB_OUTPUT"
 
       - name: Checkout PR
         run: |
@@ -462,6 +463,7 @@ jobs:
           cd $GITHUB_WORKSPACE;
           TAR_NAME="akashxdb-${VERSION}-${GIT_SHA}.tar.gz";
           echo "TAR_NAME=$TAR_NAME" >> $GITHUB_ENV
+          echo "TAR_NAME=$TAR_NAME" >> "$GITHUB_OUTPUT"
           tar --use-compress-program=pigz -cpf $TAR_NAME output;
           ls -la;
 
@@ -482,40 +484,54 @@ jobs:
           aws s3 cp ./${TAR_NAME} s3://akashx-artifacts/akashxdb/${VERSION}/${TAR_NAME};
           aws s3 ls s3://akashx-artifacts/akashxdb/$VERSION/
         
-  # dockerbuild:
-  #   runs-on: amazonlinux-self-hosted
-  #   needs: build
-  #   steps:
-  #     - name: Checkout Code
-  #       uses: actions/checkout@v4
-  #       with:
-  #         fetch-depth: 0
+  dockerbuild:
+    runs-on: amazonlinux-self-hosted
+    needs: build
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-  #     - name: Checkout PR
-  #       run: |
-  #         git config --global user.name "akashx-bot";
-  #         git config --global user.email "akashxbot@akashx.ai";
-  #         git config --global --add safe.directory /__w/akashxdb/akashxdb;
-  #         git checkout $BRANCH;
-  #         git pull;
-  #         BRANCH_NAME="${BRANCH}-${PR_NUMBER}";
-  #         git fetch origin pull/${PR_NUMBER}/head:${BRANCH_NAME};
-  #         git checkout $BRANCH_NAME;
-  #         git checkout -b merge_pr;
-  #         git merge --squash --no-edit ${BRANCH} || (echo "::error::Merge conflict, please check." && exit -1);
+      - name: Checkout PR
+        run: |
+          git config --global user.name "akashx-bot";
+          git config --global user.email "akashxbot@akashx.ai";
+          git config --global --add safe.directory /__w/akashxdb/akashxdb;
+          git checkout $BRANCH;
+          git pull;
+          BRANCH_NAME="${BRANCH}-${PR_NUMBER}";
+          git fetch origin pull/${PR_NUMBER}/head:${BRANCH_NAME};
+          git checkout $BRANCH_NAME;
+          git checkout -b merge_pr;
+          git merge --squash --no-edit ${BRANCH} || (echo "::error::Merge conflict, please check." && exit -1);
 
-  #     - name: Login to Docker Hub
-  #       uses: docker/login-action@v3
-  #       with:
-  #         username: ${{ vars.DOCKERHUB_USERNAME }}
-  #         password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Copy Artifact from S3
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: ${{ secrets.AWS_DEFAULT_REGION }}
+        run: |
+          set -x;
+          ls -la
+          aws s3 ls;
+          aws s3 cp s3://akashx-artifacts/akashxdb/${{needs.build.outputs.base_version}}/${{needs.build.outputs.build_output_tar}} .;
+          ls -la;
+          tar --use-compress-program=pigz -xpf ${{needs.build.outputs.build_output_tar}}
+          ls -la;
 
-  #     - name: Docker Build and Push
-  #       run: |
-  #         docker version;
-  #         DOCKER_BUILDKIT=1 docker build --build-arg ARTIFACT_SOURCE=local --build-arg LOCAL_REPO_PATH=. -f docker/dockerfiles/allin1/allin1-ubuntu.Dockerfile -t akashxcloud/akashxdb-ubuntu-test:latest .;
-  #         docker image ls;
-  #         # docker push akashxcloud/akashxdb-ubuntu-test:latest
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Docker Build and Push
+        run: |
+          docker version;
+          DOCKER_BUILDKIT=1 docker build --build-arg ARTIFACT_SOURCE=local --build-arg LOCAL_REPO_PATH=. -f docker/dockerfiles/allin1/allin1-ubuntu.Dockerfile -t akashxcloud/akashxdb-ubuntu-test:latest .;
+          docker image ls;
+          # docker push akashxcloud/akashxdb-ubuntu-test:latest
 
       # - name: Upload tar.gz file
       #   uses: actions/upload-artifact@v4
