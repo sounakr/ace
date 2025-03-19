@@ -13,7 +13,7 @@
     "maven.terminal.customEnv": [
           {
                 "environmentVariable": "JAVA_HOME",
-                "value": "/usr/lib/jvm/java-22-openjdk"
+                "value": "/usr/lib/jvm/java-11-openjdk-arm64"
           }
     ],
     "java.compile.nullAnalysis.mode": "automatic",
@@ -27,7 +27,7 @@
     "maven.projectOpenBehavior": "Add to Workspace",
     "maven.view": "hierarchical",
     "java.maven.downloadSources": true,
-    "java.jdt.ls.java.home": "/usr/lib/jvm/java-22-openjdk",
+    "java.jdt.ls.java.home": "/usr/lib/jvm/java-11-openjdk-arm64",
     "java.dependency.packagePresentation": "hierarchical",
     "java.debug.settings.console": "internalConsole",
     "maven.executable.options": "-DskipTests -Dcheckstyle.skip",
