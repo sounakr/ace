@@ -484,6 +484,11 @@ jobs:
           aws s3 cp ./${TAR_NAME} s3://akashx-artifacts/akashxdb/${VERSION}/${TAR_NAME};
           aws s3 ls s3://akashx-artifacts/akashxdb/$VERSION/
         
+      - name: clean
+        run: |
+          rm -rf ${{ github.workspace }}
+          mkdir -p ${{ github.workspace }}
+
   dockerbuild:
     runs-on: amazonlinux-self-hosted
     needs: build
