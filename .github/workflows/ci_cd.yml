@@ -493,11 +493,6 @@ jobs:
     runs-on: amazonlinux-self-hosted
     needs: build
     steps:
-      - name: clean
-        run: |
-          rm -rf ${{ github.workspace }}
-          mkdir -p ${{ github.workspace }}
-
       - name: Checkout Code
         uses: actions/checkout@v4
         with:
