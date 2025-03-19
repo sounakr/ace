@@ -492,6 +492,10 @@ jobs:
   dockerbuild:
     runs-on: amazonlinux-self-hosted
     needs: build
+    env:
+      PR_NUMBER: ${{ github.event.number }}
+      BRANCH: ${{ github.base_ref }}
+      LINUX_DISTRO: ubuntu
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
