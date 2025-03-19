@@ -423,64 +423,64 @@ jobs:
           java-version: 17
           distribution: 'oracle'
 
-      # - name: Cache Maven packages
-      #   uses: actions/cache@v4
-      #   with:
-      #     path: ~/.m2
-      #     key: ${{ runner.os }}-maven-${{ hashFiles('**/pom.xml') }}
-      #     restore-keys: ${{ runner.os }}-maven
+      - name: Cache Maven packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2
+          key: ${{ runner.os }}-maven-${{ hashFiles('**/pom.xml') }}
+          restore-keys: ${{ runner.os }}-maven
 
-      # - name: Build
-      #   id: build
-      #   shell: bash
-      #   timeout-minutes: 60
-      #   # env:
-      #   #   EXTENSION: ${{ needs.fe-codestyle-check.outputs.extension_filter }}
-      #   run: |
-      #     set -x;
-      #     apt update;
-      #     apt install -y pigz clang-14 clang-tidy-14;
-      #     ln -s /usr/bin/clang-tidy-14 /usr/bin/clang-tidy;
-      #     ln -s /usr/bin/clang++-14 /usr/bin/clang++;
-      #     ln -s /usr/bin/clang-14 /usr/bin/clang;
-      #     ccache -M 30G;
-      #     export CC=clang
-      #     export CXX=clang++
-      #     update-alternatives --install /usr/bin/ld ld /usr/bin/lld-14 1000;
-      #     ld -v;
-      #     export res=0;
-      #     export MAVEN_OPTS=-Dmaven.repo.local=~/.m2/repository;
-      #     export ENABLE_FAULT_INJECTION=ON
-      #     export STARROCKS_VERSION=main
-      #     export BUILD_TYPE=Release
-      #     ./build.sh --clean --fe --be -j 24 --use-staros;
-      #     # ./build.sh -j 12 --fe --be --clean  --enable-shared-data;
-      #     cd fs_brokers/apache_hdfs_broker/
-      #     bash build.sh
-      #     mv output/apache_hdfs_broker $GITHUB_WORKSPACE/output/
-      #     cd $GITHUB_WORKSPACE;
-      #     TAR_NAME="akashxdb-${VERSION}-${GIT_SHA}.tar.gz";
-      #     echo "TAR_NAME=$TAR_NAME" >> $GITHUB_ENV
-      #     echo "TAR_NAME=$TAR_NAME" >> "$GITHUB_OUTPUT"
-      #     tar --use-compress-program=pigz -cpf $TAR_NAME output;
-      #     ls -la;
+      - name: Build
+        id: build
+        shell: bash
+        timeout-minutes: 60
+        # env:
+        #   EXTENSION: ${{ needs.fe-codestyle-check.outputs.extension_filter }}
+        run: |
+          set -x;
+          apt update;
+          apt install -y pigz clang-14 clang-tidy-14;
+          ln -s /usr/bin/clang-tidy-14 /usr/bin/clang-tidy;
+          ln -s /usr/bin/clang++-14 /usr/bin/clang++;
+          ln -s /usr/bin/clang-14 /usr/bin/clang;
+          ccache -M 30G;
+          export CC=clang
+          export CXX=clang++
+          update-alternatives --install /usr/bin/ld ld /usr/bin/lld-14 1000;
+          ld -v;
+          export res=0;
+          export MAVEN_OPTS=-Dmaven.repo.local=~/.m2/repository;
+          export ENABLE_FAULT_INJECTION=ON
+          export STARROCKS_VERSION=main
+          export BUILD_TYPE=Release
+          ./build.sh --clean --fe --be -j 24 --use-staros;
+          # ./build.sh -j 12 --fe --be --clean  --enable-shared-data;
+          cd fs_brokers/apache_hdfs_broker/
+          bash build.sh
+          mv output/apache_hdfs_broker $GITHUB_WORKSPACE/output/
+          cd $GITHUB_WORKSPACE;
+          TAR_NAME="akashxdb-${VERSION}-${GIT_SHA}.tar.gz";
+          echo "TAR_NAME=$TAR_NAME" >> $GITHUB_ENV
+          echo "TAR_NAME=$TAR_NAME" >> "$GITHUB_OUTPUT"
+          tar --use-compress-program=pigz -cpf $TAR_NAME output;
+          ls -la;
 
-      # - name: Install AWS CLI
-      #   run: |
-      #     apt update;
-      #     apt install -y python3-pip;
-      #     pip3 install awscli;
-      # - name: Copy Artifact to S3
-      #   env:
-      #     AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-      #     AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-      #     AWS_DEFAULT_REGION: ${{ secrets.AWS_DEFAULT_REGION }}
-      #   run: |
-      #     set -x;
-      #     ls -la
-      #     aws s3 ls;
-      #     aws s3 cp ./${TAR_NAME} s3://akashx-artifacts/akashxdb/${VERSION}/${TAR_NAME};
-      #     aws s3 ls s3://akashx-artifacts/akashxdb/$VERSION/
+      - name: Install AWS CLI
+        run: |
+          apt update;
+          apt install -y python3-pip;
+          pip3 install awscli;
+      - name: Copy Artifact to S3
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: ${{ secrets.AWS_DEFAULT_REGION }}
+        run: |
+          set -x;
+          ls -la
+          aws s3 ls;
+          aws s3 cp ./${TAR_NAME} s3://akashx-artifacts/akashxdb/${VERSION}/${TAR_NAME};
+          aws s3 ls s3://akashx-artifacts/akashxdb/$VERSION/
         
       - name: Cleanup build folder
         run: |
@@ -514,32 +514,32 @@ jobs:
           git checkout -b merge_pr;
           git merge --squash --no-edit ${BRANCH} || (echo "::error::Merge conflict, please check." && exit -1);
 
-      # - name: Copy Artifact from S3
-      #   env:
-      #     AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-      #     AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-      #     AWS_DEFAULT_REGION: ${{ secrets.AWS_DEFAULT_REGION }}
-      #   run: |
-      #     set -x;
-      #     ls -la
-      #     aws s3 ls;
-      #     aws s3 cp s3://akashx-artifacts/akashxdb/${{needs.build.outputs.base_version}}/${{needs.build.outputs.build_output_tar}} .;
-      #     ls -la;
-      #     tar --use-compress-program=pigz -xpf ${{needs.build.outputs.build_output_tar}}
-      #     ls -la;
+      - name: Copy Artifact from S3
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: ${{ secrets.AWS_DEFAULT_REGION }}
+        run: |
+          set -x;
+          ls -la
+          aws s3 ls;
+          aws s3 cp s3://akashx-artifacts/akashxdb/${{needs.build.outputs.base_version}}/${{needs.build.outputs.build_output_tar}} .;
+          ls -la;
+          tar --use-compress-program=pigz -xpf ${{needs.build.outputs.build_output_tar}}
+          ls -la;
 
-      # - name: Login to Docker Hub
-      #   uses: docker/login-action@v3
-      #   with:
-      #     username: ${{ vars.DOCKERHUB_USERNAME }}
-      #     password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      # - name: Docker Build and Push
-      #   run: |
-      #     docker version;
-      #     DOCKER_BUILDKIT=1 docker build --build-arg ARTIFACT_SOURCE=local --build-arg LOCAL_REPO_PATH=. -f docker/dockerfiles/allin1/allin1-ubuntu.Dockerfile -t akashxcloud/akashxdb-ubuntu-test:${{needs.build.outputs.base_version}}-${{needs.build.outputs.git_sha}} -t akashxcloud/akashxdb-ubuntu-test:latest .;
-      #     docker image ls;
-      #     # docker push akashxcloud/akashxdb-ubuntu-test:latest
+      - name: Docker Build and Push
+        run: |
+          docker version;
+          DOCKER_BUILDKIT=1 docker build --build-arg ARTIFACT_SOURCE=local --build-arg LOCAL_REPO_PATH=. -f docker/dockerfiles/allin1/allin1-ubuntu.Dockerfile -t akashxcloud/akashxdb-ubuntu-test:${{needs.build.outputs.base_version}}-${{needs.build.outputs.git_sha}} -t akashxcloud/akashxdb-ubuntu-test:latest .;
+          docker image ls;
+          # docker push akashxcloud/akashxdb-ubuntu-test:latest
 
       # - name: Upload tar.gz file
       #   uses: actions/upload-artifact@v4
