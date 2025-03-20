@@ -539,33 +539,14 @@ jobs:
           docker version;
           DOCKER_BUILDKIT=1 docker build --build-arg ARTIFACT_SOURCE=local --build-arg LOCAL_REPO_PATH=. -f docker/dockerfiles/allin1/allin1-ubuntu.Dockerfile -t akashxcloud/akashxdb-ubuntu-test:${{needs.build.outputs.base_version}}-${{needs.build.outputs.git_sha}} -t akashxcloud/akashxdb-ubuntu-test:latest .;
           docker image ls;
-          docker push akashxcloud/akashxdb-ubuntu-test:${{needs.build.outputs.base_version}}-${{needs.build.outputs.git_sha}}
-          docker push akashxcloud/akashxdb-ubuntu-test:latest
 
+      - name: Run Trivy vulnerability scanner
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: 'akashxcloud/akashxdb-ubuntu-test:${{needs.build.outputs.base_version}}-${{needs.build.outputs.git_sha}}'
+          format: 'table'
+          exit-code: '0'
+          ignore-unfixed: true
+          vuln-type: 'os,library'
+          severity: 'CRITICAL,HIGH'
 
-      # - name: Upload tar.gz file
-      #   uses: actions/upload-artifact@v4
-      #   with:
-      #     name: akashxdb-tarball
-      #     path: akashxdb.tar.gz
-
-  # downloadtar:
-  #   runs-on: amazonlinux-self-hosted
-  #   needs: [build]
-  #   steps:
-  #     - name: Download akashxdb tarball
-  #       uses: actions/download-artifact@v4
-  #       with:
-  #         name: akashxdb-tarball
-
-
-  #     - name: Extract tarball
-  #       run: |
-  #         echo "----------------------------";
-  #         ls -la;
-  #         echo "----------------------------";
-  #         tar -xpf akashxdb.tar.gz;
-  #         echo "----------------------------";
-  #         ls -la;
-  #         echo "----------------------------";
-    
