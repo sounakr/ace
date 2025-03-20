@@ -495,6 +495,7 @@ jobs:
   dockerBuildPublish:
     runs-on: amazonlinux-self-hosted
     needs: build
+    if: always() && !failure() && !cancelled()
     env:
       PR_NUMBER: ${{ github.event.number }}
       BRANCH: ${{ github.base_ref }}
