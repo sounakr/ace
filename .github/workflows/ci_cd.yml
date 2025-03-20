@@ -316,7 +316,6 @@ jobs:
       - name: clean
         run: |
           rm -rf ${{ github.workspace }}
-          mkdir -p ${{ github.workspace }}
       - name: Checkout Code
         uses: actions/checkout@v4
         with:
@@ -358,6 +357,9 @@ jobs:
           export FE_UT_PARALLEL=15;
           sed -i s#4096#2048#g fe/fe-core/pom.xml;
           timeout 3000 ./run-fe-ut.sh --filter com.starrocks.analysis.SetWarehouseStmtTest#testSetWarehouse,com.starrocks.connector.paimon.PaimonMetadataTest#testGetSystemTable,com.starrocks.statistic.StatisticsCollectJobTest#createAnalyzeJobSimultaneously,com.starrocks.sql.automv.lattice.AutoMVFlatTPCDSTest#testUniqueDimensions,com.starrocks.sql.automv.lifecycle.MVLifecycleAutoKeeperTest#testSingleSsbQuery,com.starrocks.sql.dump.QueryDumpRegressionTest,com.starrocks.sql.dump.QueryDumpCaseRewriter;
+      - name:
+        run: |
+          echo "Ran FE Unit tests are successfully"
 
       # - name: Upload log
       #   if: always()
