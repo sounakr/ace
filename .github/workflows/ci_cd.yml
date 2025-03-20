@@ -359,14 +359,14 @@ jobs:
           sed -i s#4096#2048#g fe/fe-core/pom.xml;
           timeout 3000 ./run-fe-ut.sh --filter com.starrocks.analysis.SetWarehouseStmtTest#testSetWarehouse,com.starrocks.connector.paimon.PaimonMetadataTest#testGetSystemTable,com.starrocks.statistic.StatisticsCollectJobTest#createAnalyzeJobSimultaneously,com.starrocks.sql.automv.lattice.AutoMVFlatTPCDSTest#testUniqueDimensions,com.starrocks.sql.automv.lifecycle.MVLifecycleAutoKeeperTest#testSingleSsbQuery,com.starrocks.sql.dump.QueryDumpRegressionTest,com.starrocks.sql.dump.QueryDumpCaseRewriter;
 
-      - name: Upload log
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: FE UT LOG
-          path: ${{ steps.run_ut.outputs.RES_LOG }}
-          retention-days: 1
-          overwrite: true
+      # - name: Upload log
+      #   if: always()
+      #   uses: actions/upload-artifact@v4
+      #   with:
+      #     name: FE UT LOG
+      #     path: ${{ steps.run_ut.outputs.RES_LOG }}
+      #     retention-days: 1
+      #     overwrite: true
 
   build:
     runs-on: amazonlinux-self-hosted
