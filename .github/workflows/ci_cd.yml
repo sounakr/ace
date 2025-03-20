@@ -372,7 +372,7 @@ jobs:
     runs-on: amazonlinux-self-hosted
     container: starrocks/dev-env-ubuntu:3.4-latest
     needs: [clang-tidy, be-ut, fe-ut, sonarcloud-fe-checker]
-    if: ${{ needs.clang-tidy.result != 'failure' && needs.be-ut.result != 'failure' && needs.fe-ut.result != 'failure' && needs.sonarcloud-fe-checker.result != 'failure' }}
+    # if: ${{ needs.clang-tidy.result != 'failure' && needs.be-ut.result != 'failure' && needs.fe-ut.result != 'failure' && needs.sonarcloud-fe-checker.result != 'failure' }}
     name: BUILD
     env:
       PR_NUMBER: ${{ github.event.number }}
