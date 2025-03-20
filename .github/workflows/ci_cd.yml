@@ -305,7 +305,7 @@ jobs:
   fe-ut:
     runs-on: amazonlinux-self-hosted
     container: starrocks/dev-env-ubuntu:3.4-latest
-    needs: [linting, filter-paths]
+    needs: [filter-paths, linting]
     if: needs.filter-paths.outputs.fe_changed == 'true'
     name: FE UT
     env:
@@ -372,6 +372,7 @@ jobs:
     runs-on: amazonlinux-self-hosted
     container: starrocks/dev-env-ubuntu:3.4-latest
     needs: [clang-tidy, be-ut, fe-ut, sonarcloud-fe-checker]
+    if: ${{ (needs.clang-tidy.result == 'success' || needs.clang-tidy.result == 'skipped') && (needs.be-ut.result == 'success' || needs.be-ut.result == 'skipped') && (needs.fe-ut.result == 'success' || needs.fe-ut.result == 'skipped') && (needs.sonarcloud-fe-checker.result == 'success' || needs.sonarcloud-fe-checker.result == 'skipped')}}
     name: BUILD
     env:
       PR_NUMBER: ${{ github.event.number }}
@@ -453,7 +454,7 @@ jobs:
           export ENABLE_FAULT_INJECTION=ON
           export STARROCKS_VERSION=main
           export BUILD_TYPE=Release
-          ./build.sh --clean --fe --be -j 24 --use-staros;
+          ./build.sh --clean --fe --be -j 24 --enable-shared-data;
           # ./build.sh -j 12 --fe --be --clean  --enable-shared-data;
           cd fs_brokers/apache_hdfs_broker/
           bash build.sh
