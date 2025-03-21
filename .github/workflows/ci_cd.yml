@@ -20,7 +20,7 @@ jobs:
     outputs:
       be_changed: ${{ steps.path-filter.outputs.be }}
       fe_changed: ${{ steps.path-filter.outputs.fe }}
-      tests_changed: ${{  steps.path-filter.outputs.tests }}
+      sql_test_changed: ${{  steps.path-filter.outputs.sql_test }}
     steps:
       - uses: dorny/paths-filter@v3
         id: path-filter
@@ -45,7 +45,7 @@ jobs:
               - '**.java'
               - 'java-extensions/**'
               - '**/pom.xml'
-            tests:
+            sql_test:
               - 'test/**'
             thirdparty:
               - 'thirdparty/**'
