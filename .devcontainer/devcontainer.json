@@ -24,11 +24,18 @@
 //
 {
       "name": "AkashxDB Development",
-      "image": "akashcloud/dev-env-ubuntu:latest",
+      "image": "akashxcloud/dev-env-ubuntu:latest",
       "postCreateCommand": " apt-get update && apt-get install -y wget && bash /workspaces/${localWorkspaceFolderBasename}/.devcontainer/setup.sh && java -version",
       "customizations": {
             "jetbrains": {
                   "backend": "IntelliJ"
+            },
+            "vscode": {
+                  "extensions": [
+                        "josetr.cmake-language-support-vscode",
+                        "LeoJhonSong.ccpp-extension-pack",
+                        "vscjava.vscode-java-pack"
+                  ]
             }
       },
       "forwardPorts": [

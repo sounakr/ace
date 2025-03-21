@@ -140,7 +140,7 @@ LABEL org.opencontainers.image.source="https://github.com/StarRocks/starrocks"
 LABEL com.starrocks.commit=${commit_id:-"UNKNOWN"}
 ENV STARLET_INSTALL_DIR=$STARROCKS_THIRDPARTY/installed/starlet
 ENV CMAKE_GENERATOR=Ninja
-ENV JAVA_HOME=/home/linuxbrew/.linuxbrew/Cellar/openjdk/17
+ENV JAVA_HOME=/home/linuxbrew/.linuxbrew/opt/openjdk@17
 
 # Set the Homebrew installation directory
 ENV HOMEBREW_PREFIX="/home/linuxbrew/.linuxbrew"
@@ -151,8 +151,8 @@ COPY --from=build_stage2 $STARROCKS_THIRDPARTY $STARROCKS_THIRDPARTY
 # 
 COPY --from=builder_stage2 /home /home
 
-RUN update-alternatives --install /usr/bin/java java /home/linuxbrew/.linuxbrew/Cellar/openjdk/17/bin/java 1 \
-    && update-alternatives --set java /home/linuxbrew/.linuxbrew/Cellar/openjdk/17/bin/java
+RUN update-alternatives --install /usr/bin/java java /home/linuxbrew/.linuxbrew/opt/openjdk@17/bin/java 1 \
+    && update-alternatives --set java /home/linuxbrew/.linuxbrew/opt/openjdk@17/bin/java
 
 
 COPY --from=builder_stage2 /etc/sudoers /etc/sudoers
