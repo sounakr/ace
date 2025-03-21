@@ -20,7 +20,7 @@ jobs:
     outputs:
       be_changed: ${{ steps.path-filter.outputs.be }}
       fe_changed: ${{ steps.path-filter.outputs.fe }}
-      fe_tests_changed: ${{  steps.path-filter.outputs.fe-tests }}
+      tests_changed: ${{  steps.path-filter.outputs.tests }}
     steps:
       - uses: dorny/paths-filter@v3
         id: path-filter
@@ -45,7 +45,7 @@ jobs:
               - '**.java'
               - 'java-extensions/**'
               - '**/pom.xml'
-            fe-tests:
+            tests:
               - 'test/**'
             thirdparty:
               - 'thirdparty/**'
@@ -157,7 +157,7 @@ jobs:
           export CC=clang
           export CXX=clang++
 
-          ./build.sh --be -j 24 --with-clang-tidy --clean --use-staros
+          ./build.sh --be -j 24 --with-clang-tidy --clean --enable-shared-data
 
 ## stage-3
   be-ut:
@@ -424,7 +424,7 @@ jobs:
         uses: actions/setup-java@v4
         with:
           java-version: 17
-          distribution: 'oracle'
+          distribution: 'corretto'
 
       - name: Cache Maven packages
         uses: actions/cache@v4
