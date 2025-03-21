@@ -30,6 +30,8 @@ ARG GITHUB_TOKEN
 # the root directory to build the project
 ARG BUILD_ROOT=/build
 
+
+
 FROM starrocks/toolchains-${distro}:main-20240831 as base
 ENV STARROCKS_THIRDPARTY=/var/local/thirdparty
 
@@ -126,12 +128,37 @@ RUN git clone https://github.com/Homebrew/brew ${HOMEBREW_PREFIX}/Homebrew && \
     brew upgrade
 
 # Install CMake using Homebrew
-RUN brew install cmake openjdk@17
+RUN brew install cmake ninja
+
 
 # Verify installation
 RUN cmake --version
 
 USER root 
+
+#Install the correttojdk
+FROM amazonlinux:2 as correttojdk
+
+ARG version=17.0.14.7-1
+# The logic and code related to Fingerprint is contributed by @tianon in a Github PR's Conversation
+# Comment = https://github.com/docker-library/official-images/pull/7459#issuecomment-592242757
+# PR = https://github.com/docker-library/official-images/pull/7459
+RUN set -eux \
+    && export GNUPGHOME="$(mktemp -d)" \
+    && curl -fL -o corretto.key https://yum.corretto.aws/corretto.key \
+    && gpg --batch --import corretto.key \
+    && gpg --batch --export --armor '6DC3636DAE534049C8B94623A122542AB04F24E3' > corretto.key \
+    && rpm --import corretto.key \
+    && rm -r "$GNUPGHOME" corretto.key \
+    && curl -fL -o /etc/yum.repos.d/corretto.repo https://yum.corretto.aws/corretto.repo \
+    && grep -q '^gpgcheck=1' /etc/yum.repos.d/corretto.repo \
+    && echo "priority=9" >> /etc/yum.repos.d/corretto.repo \
+    && yum install -y java-17-amazon-corretto-devel-$version \
+    && (find /usr/lib/jvm/java-17-amazon-corretto -name src.zip -delete || true) \
+    && yum install -y fontconfig \
+    && yum clean all
+
+
 
 FROM base as dev-env
 # Final stage: collect all artifacts
@@ -140,7 +167,6 @@ LABEL org.opencontainers.image.source="https://github.com/StarRocks/starrocks"
 LABEL com.starrocks.commit=${commit_id:-"UNKNOWN"}
 ENV STARLET_INSTALL_DIR=$STARROCKS_THIRDPARTY/installed/starlet
 ENV CMAKE_GENERATOR=Ninja
-ENV JAVA_HOME=/home/linuxbrew/.linuxbrew/opt/openjdk@17
 
 # Set the Homebrew installation directory
 ENV HOMEBREW_PREFIX="/home/linuxbrew/.linuxbrew"
@@ -148,11 +174,14 @@ ENV PATH=$STARROCKS_GCC_HOME/bin:${HOMEBREW_PREFIX}/bin:${HOMEBREW_PREFIX}/sbin:
 
 # Copy third-party dependencies
 COPY --from=build_stage2 $STARROCKS_THIRDPARTY $STARROCKS_THIRDPARTY
-# 
 COPY --from=builder_stage2 /home /home
+COPY --from=correttojdk  /usr/lib/jvm/java-17-amazon-corretto /usr/lib/jvm/java-17-amazon-corretto
 
-RUN update-alternatives --install /usr/bin/java java /home/linuxbrew/.linuxbrew/opt/openjdk@17/bin/java 1 \
-    && update-alternatives --set java /home/linuxbrew/.linuxbrew/opt/openjdk@17/bin/java
+ENV LANG=C.UTF-8
+ENV JAVA_HOME=/usr/lib/jvm/java-17-amazon-corretto
+
+RUN update-alternatives --install /usr/bin/java java /usr/lib/jvm/java-17-amazon-corretto/bin/java 1 \
+    && update-alternatives --set java /usr/lib/jvm/java-17-amazon-corretto/bin/java
 
 
 COPY --from=builder_stage2 /etc/sudoers /etc/sudoers
