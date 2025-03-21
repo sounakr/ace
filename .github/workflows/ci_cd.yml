@@ -455,7 +455,7 @@ jobs:
           export res=0;
           export MAVEN_OPTS=-Dmaven.repo.local=~/.m2/repository;
           export ENABLE_FAULT_INJECTION=ON
-          export STARROCKS_VERSION=main
+          export STARROCKS_VERSION=${VERSION}_main
           export BUILD_TYPE=Release
           ./build.sh --clean --fe --be -j 24 --enable-shared-data;
           # ./build.sh -j 12 --fe --be --clean  --enable-shared-data;
