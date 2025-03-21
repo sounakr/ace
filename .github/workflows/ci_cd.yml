@@ -396,6 +396,7 @@ jobs:
       - name: Read version from VERSION file
         id: version
         run: |
+          git config --global --add safe.directory /__w/akashxdb/akashxdb
           VERSION=$(cat VERSION)
           echo "VERSION=$VERSION" >> $GITHUB_ENV
           echo "VERSION=$VERSION" >> "$GITHUB_OUTPUT"
