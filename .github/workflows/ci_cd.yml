@@ -388,9 +388,6 @@ jobs:
     # if: >
     #   always() && needs.be-ut.result != 'failure' && needs.fe-ut.result != 'failure' && (needs.be-ut.result == 'success' || needs.fe-ut.result == 'success' || needs.test-checker.result == 'success')
     steps:
-      - name: https://github.com/actions/checkout/issues/1720
-        run: |
-          chmod -R u+rwX .
       - name: Checkout Code
         uses: actions/checkout@v4
         with:
