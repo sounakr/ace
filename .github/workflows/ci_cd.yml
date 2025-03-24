@@ -22,6 +22,10 @@ jobs:
       fe_changed: ${{ steps.path-filter.outputs.fe }}
       sql_test_changed: ${{  steps.path-filter.outputs.sql_test }}
     steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: dorny/paths-filter@v3
         id: path-filter
         with:
