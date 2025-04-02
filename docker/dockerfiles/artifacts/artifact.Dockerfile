@@ -1,13 +1,13 @@
-# This docker file build the Starrocks artifacts fe & be and package them into a busybox-based image
+# This docker file build the AkashX artifacts fe & be and package them into a busybox-based image
 # Please run this command from the git repo root directory to build:
 #
 # Build a CentOS7 based artifact image:
-#  > DOCKER_BUILDKIT=1 docker build --rm=true --build-arg builder=starrocks/dev-env-centos7:latest -f docker/dockerfiles/artifacts/artifact.Dockerfile -t artifacts-centos7:latest .
+#  > DOCKER_BUILDKIT=1 docker build --rm=true --build-arg builder=akashxcloud/dev-env-centos7:latest -f docker/dockerfiles/artifacts/artifact.Dockerfile -t artifacts-centos7:latest .
 #
 # Build a Ubuntu based artifact image:
-#  > DOCKER_BUILDKIT=1 docker build --rm=true --build-arg builder=starrocks/dev-env-ubuntu:latest -f docker/dockerfiles/artifacts/artifact.Dockerfile -t artifacts-ubuntu:latest .
+#  > DOCKER_BUILDKIT=1 docker build --rm=true --build-arg builder=akashxcloud/dev-env-ubuntu:latest -f docker/dockerfiles/artifacts/artifact.Dockerfile -t artifacts-ubuntu:latest .
 
-ARG builder=starrocks/dev-env-ubuntu:latest
+ARG builder=akashxcloud/dev-env-ubuntu:latest
 ARG RELEASE_VERSION
 ARG BUILD_TYPE=Release
 ARG MAVEN_OPTS="-Dmaven.artifact.threads=128"

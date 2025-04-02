@@ -3,7 +3,7 @@
 #
 # Please run this command from the git repo root directory to build:
 #   - Use artifact image to package runtime container:
-#     > DOCKER_BUILDKIT=1 docker build --build-arg ARTIFACT_SOURCE=image --build-arg ARTIFACTIMAGE=starrocks/artifacts-centos7:latest -f docker/dockerfiles/fe/fe-ubi.Dockerfile -t fe-ubi:latest .
+#     > DOCKER_BUILDKIT=1 docker build --build-arg ARTIFACT_SOURCE=image --build-arg ARTIFACTIMAGE=akashxcloud/artifacts-centos7:latest -f docker/dockerfiles/fe/fe-ubi.Dockerfile -t fe-ubi:latest .
 #   - Use locally build artifacts to package runtime container:
 #     > DOCKER_BUILDKIT=1 docker build --build-arg ARTIFACT_SOURCE=local --build-arg LOCAL_REPO_PATH=. -f docker/dockerfiles/fe/fe-ubi.Dockerfile -t fe-ubi:latest .
 #
@@ -16,7 +16,7 @@ ARG RUN_AS_USER=root
 # The precreated non-privileged user account, the owner of the starrocks assets
 ARG USER=starrocks
 
-ARG ARTIFACTIMAGE=starrocks/artifacts-centos7:latest
+ARG ARTIFACTIMAGE=akashxcloud/artifacts-centos7:latest
 FROM ${ARTIFACTIMAGE} as artifacts-from-image
 
 # create a docker build stage that copy locally build artifacts

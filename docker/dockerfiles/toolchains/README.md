@@ -7,28 +7,28 @@ Toolchains dockerfile takes a linux distribution as the base image, installs nec
 ## 1 Build Toolchains for CentOS7
 ### 1.1 Build multiarch toolchains on CentOS7 and publish to docker hub
 ```
-DOCKER_BUILDKIT=1 docker buildx build -f toolchains-centos7.Dockerfile --platform <platform_list> -t starrocks/toolchains-centos7:<tag> --push .
+DOCKER_BUILDKIT=1 docker buildx build -f toolchains-centos7.Dockerfile --platform <platform_list> -t akashxcloud/toolchains-centos7:<tag> --push .
 ```
 E.g.:
 ```shell
-DOCKER_BUILDKIT=1 docker buildx build -f toolchains-centos7.Dockerfile --platform linux/amd64,linux/arm64 -t starrocks/toolchains-centos7:20230306 --push .
+DOCKER_BUILDKIT=1 docker buildx build -f toolchains-centos7.Dockerfile --platform linux/amd64,linux/arm64 -t akashxcloud/toolchains-centos7:20230306 --push .
 ```
 
 ### 1.2 Build a single platform toolchain for CentOS7
 ```
-DOCKER_BUILDKIT=1 docker build -f toolchains-centos7.Dockerfile -t starrocks/toolchains-centos7:20230306 .
+DOCKER_BUILDKIT=1 docker build -f toolchains-centos7.Dockerfile -t akashxcloud/toolchains-centos7:20230306 .
 ```
 ## 2 Build Toolchains for Ubuntu
 ### 2.1 Build multiarch toolchains on Ubuntu and publish to docker hub
 ```
-DOCKER_BUILDKIT=1 docker buildx build -f toolchains-ubuntu.Dockerfile --platform <platform_list> -t starrocks/toolchains-ubuntu:<tag> --push .
+DOCKER_BUILDKIT=1 docker buildx build -f toolchains-ubuntu.Dockerfile --platform <platform_list> -t akashxcloud/toolchains-ubuntu:<tag> --push .
 ```
 E.g.:
 ```shell
-DOCKER_BUILDKIT=1 docker buildx build -f toolchains-ubuntu.Dockerfile --platform linux/amd64,linux/arm64 -t starrocks/toolchains-ubuntu:20230306 --push .
+DOCKER_BUILDKIT=1 docker buildx build -f toolchains-ubuntu.Dockerfile --platform linux/amd64,linux/arm64 -t akashxcloud/toolchains-ubuntu:20230306 --push .
 ```
 
 ### 2.2 Build a single platform toolchain for Ubuntu
 ```
-DOCKER_BUILDKIT=1 docker build -f toolchains-ubuntu.Dockerfile -t starrocks/toolchains-ubuntu:20230306 .
+DOCKER_BUILDKIT=1 docker build -f toolchains-ubuntu.Dockerfile -t akashxcloud/toolchains-ubuntu:20230306 .
 ```

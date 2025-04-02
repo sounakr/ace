@@ -24,11 +24,112 @@
 //
 {
       "name": "AkashxDB Development",
-      "image": "starrocks/dev-env-ubuntu:3.4-latest",
+      "image": "akashxcloud/dev-env-ubuntu:latest",
       "postCreateCommand": " apt-get update && apt-get install -y wget && bash /workspaces/${localWorkspaceFolderBasename}/.devcontainer/setup.sh && java -version",
       "customizations": {
             "jetbrains": {
                   "backend": "IntelliJ"
+            },
+            "vscode": {
+                  "extensions": [
+                        "josetr.cmake-language-support-vscode",
+                        "LeoJhonSong.ccpp-extension-pack",
+                        "vscjava.vscode-java-pack"
+                  ],
+                  "settings": {
+                        "cmake.allowCommentsInPresetsFile": true,
+                        "cmake.configureEnvironment": {
+                              "CMAKE_CXX_COMPILER_LAUNCHER": "ccache",
+                              "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+                              "CMAKE_CXX_FLAGS_DEBUG": "-g"
+                        },
+                        "cmake.configureArgs": [
+                              "-DCMAKE_CXX_COMPILER_LAUNCHER=ccache",
+                              "-DSTARROCKS_HOME=/workspaces/akashxdb",
+                              "-DSTARLET_INSTALL_DIR=/var/local/thirdparty/installed/starlet",
+                              "-DMAKE_TEST=OFF",
+                              "-DWITH_GCOV=OFF",
+                              "-DUSE_AVX2=ON",
+                              "-DUSE_AVX512=OFF",
+                              "-DUSE_SSE4_2=ON",
+                              "-DWITH_BENCH=OFF",
+                              "-DWITH_COMPRESS=",
+                              "-DWITH_STARCACHE=ON",
+                              "-DUSE_STAROS=OFF",
+                              "-DSTARROCKS_THIRDPARTY=/var/local/thirdparty"
+                        ],
+                        "cmake.allowUnsupportedPresetsVersions": true,
+                        "cmake.setBuildTypeOnMultiConfig": true,
+                        "cmake.useCMakePresets": "always",
+                        "terminal.integrated.automationProfile.linux": {
+                              "path": "bash"
+                        },
+                        "cmake.environment": {
+                              "STARROCKS_GCC_HOME": "/"
+                        },
+                        "git.openRepositoryInParentFolders": "always",
+                        "cmake.options.statusBarVisibility": "visible",
+                        "cmake.parallelJobs": 0,
+                        "cmake.buildArgs": [
+                              "-j 4"
+                        ],
+                        "clangd.path": "/usr/bin/clangd",
+                        "clangd.arguments": [
+                              "--compile-commands-dir=${workspaceFolder}/build/Debug",
+                              "--completion-style=detailed",
+                              "--header-insertion=never"
+                        ],
+                        "terminal.integrated.scrollback": 10000,
+                        "redhat.telemetry.enabled": false,
+                        "maven.terminal.favorites": [
+                              {
+                                    "command": "clean install",
+                                    "debug": false
+                              },
+                              {
+                                    "command": "spring-boot:run -Dcompile.skip=true -Dspring-boot.run.jvmArguments=\"-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=8000\""
+                              }
+                        ],
+                        "maven.terminal.customEnv": [
+                              {
+                                    "environmentVariable": "JAVA_HOME",
+                                    "value": "/usr/lib/jvm/java-22-openjdk"
+                              }
+                        ],
+                        "java.compile.nullAnalysis.mode": "automatic",
+                        "java.debug.settings.onBuildFailureProceed": true,
+                        "java.project.sourcePaths": [
+                              "fe-core"
+                        ],
+                        "maven.terminal.useJavaHome": true,
+                        "maven.explorer.projectName": "${project.artifactId}",
+                        "maven.pomfile.autoUpdateEffectivePOM": true,
+                        "maven.projectOpenBehavior": "Add to Workspace",
+                        "maven.view": "hierarchical",
+                        "java.maven.downloadSources": true,
+                        "java.jdt.ls.java.home": "/usr/lib/jvm/java-22-openjdk",
+                        "java.dependency.packagePresentation": "hierarchical",
+                        "java.debug.settings.console": "internalConsole",
+                        "maven.executable.options": "-DskipTests -Dcheckstyle.skip",
+                        "maven.showInExplorerContextMenu": true,
+                        "maven.excludedFolders": [
+                              "**/.*",
+                              "**/node_modules",
+                              "**/target",
+                              "**/bin"
+                        ],
+                        "maven.dependency.enableConflictDiagnostics": true,
+                        "java.debug.settings.hotCodeReplace": "auto",
+                        "java.configuration.updateBuildConfiguration": "interactive",
+                        "java.jdt.ls.vmargs": "-XX:+UseParallelGC -XX:GCTimeRatio=4 -XX:AdaptiveSizePolicyWeight=90 -Dsun.zip.disableMemoryMapping=true -Xmx2G -Xms100m -Xlog:disable",
+                        "java.project.referencedLibraries": {
+                              "include": [],
+                              "exclude": [
+                                    "${workspaceFolder}/fe-core/target/lib/log4j-slf4j2-impl-2.23.1.jar"
+                              ],
+                              "sources": {}
+                        }
+                  }
             }
       },
       "forwardPorts": [
