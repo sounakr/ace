@@ -201,7 +201,9 @@ public enum ScalarOperatorEvaluator {
             }
             return operator;
         } catch (Exception e) {
-            LOG.debug("failed to invoke", e);
+            if (LOG.isDebugEnabled()) {
+                LOG.debug("failed to invoke", e);
+            }
             if (invoker.isMetaFunction) {
                 throw new StarRocksPlannerException(ErrorType.USER_ERROR, ExceptionUtils.getRootCauseMessage(e));
             }
@@ -246,6 +248,8 @@ public enum ScalarOperatorEvaluator {
         }
 
         if (FunctionSet.DATE_FORMAT.equalsIgnoreCase(invoker.getSignature().getName())
+                || FunctionSet.STR_TO_DATE.equalsIgnoreCase(invoker.getSignature().getName())
+                || FunctionSet.STR2DATE.equalsIgnoreCase(invoker.getSignature().getName())
                 || (FunctionSet.FROM_UNIXTIME.equalsIgnoreCase(invoker.getSignature().getName())
                 && operator.getChildren().size() == 2)) {
             String pattern = operator.getChild(1).toString();

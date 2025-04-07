@@ -107,6 +107,7 @@ public class MvPartitionCompensator {
                     .add(OperatorType.LOGICAL_ICEBERG_SCAN)
                     .build();
 
+
     public static final ImmutableSet<OperatorType> SUPPORTED_PARTITION_COMPENSATE_SCAN_TYPES =
             ImmutableSet.<OperatorType>builder()
                     .add(OperatorType.LOGICAL_OLAP_SCAN)
@@ -121,6 +122,14 @@ public class MvPartitionCompensator {
             ImmutableSet.<OperatorType>builder()
                     .add(OperatorType.LOGICAL_HIVE_SCAN)
                     .build();
+    public static final ImmutableSet<OperatorType> UNSUPPORTED_PARTITION_PRUNE_EXTERNAL_SCAN_TYPES =
+            ImmutableSet.<OperatorType>builder()
+                    .add(OperatorType.LOGICAL_ICEBERG_SCAN)
+                    .build();
+
+    public static boolean isUnSupportedPartitionPruneExternalScanType(OperatorType operatorType) {
+        return UNSUPPORTED_PARTITION_PRUNE_EXTERNAL_SCAN_TYPES.contains(operatorType);
+    }
 
     /**
      * Whether the table is supported to compensate extra partition predicates.
@@ -221,7 +230,7 @@ public class MvPartitionCompensator {
             return null;
         }
         OptExpressionDuplicator duplicator = new OptExpressionDuplicator(mvContext);
-        OptExpression newMvQueryPlan = duplicator.duplicate(compensateMvQueryPlan);
+        OptExpression newMvQueryPlan = duplicator.duplicate(compensateMvQueryPlan, mvContext.getMvColumnRefFactory());
         if (newMvQueryPlan == null) {
             logMVRewrite(mvContext, "Duplicate compensate query plan failed");
             return null;
@@ -748,6 +757,11 @@ public class MvPartitionCompensator {
     // convert varchar date to date type
     @VisibleForTesting
     public static Range<PartitionKey> convertToDateRange(Range<PartitionKey> from) throws AnalysisException {
+        if ((from.hasLowerBound() && !(from.lowerEndpoint().getKeys().get(0) instanceof StringLiteral)) ||
+                (from.hasUpperBound() && !(from.upperEndpoint().getKeys().get(0) instanceof StringLiteral))) {
+            return from;
+        }
+
         if (from.hasLowerBound() && from.hasUpperBound()) {
             StringLiteral lowerString = (StringLiteral) from.lowerEndpoint().getKeys().get(0);
             LocalDateTime lowerDateTime = DateUtils.parseDatTimeString(lowerString.getStringValue());
