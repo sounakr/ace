@@ -298,6 +298,11 @@ jobs:
         with:
           fetch-depth: 0
 
+      - name: Add Safe directory
+        id: version
+        run: |
+          git config --global --add safe.directory /__w/akashxdb/akashxdb
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
