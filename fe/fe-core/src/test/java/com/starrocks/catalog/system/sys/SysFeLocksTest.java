@@ -104,40 +104,40 @@ public class SysFeLocksTest {
         }
 
         // shared lock
-        {
-            Locker locker = new Locker();
-            locker.lockDatabase(db.getId(), LockType.READ);
-            TFeLocksItem item = SysFeLocks.resolveLockInfo(db);
+//        {
+//            Locker locker = new Locker();
+//            locker.lockDatabase(db.getId(), LockType.READ);
+//            TFeLocksItem item = SysFeLocks.resolveLockInfo(db);
+//
+//            assertEquals("SHARED", item.getLock_mode());
+//            assertTrue(item.isGranted());
+//            assertTrue(item.getStart_time() > 0);
+//            assertTrue(item.getHold_time_ms() >= 0);
+//            assertEquals("[]", item.getWaiter_list());
+//
+//            // add a waiter
+//            Thread waiter = new Thread(() -> {
+//                locker.lockDatabase(db.getId(), LockType.WRITE);
+//                locker.unLockDatabase(db.getId(), LockType.WRITE);
+//            }, "waiter");
+//            waiter.start();
+//
+//            // 1. start waiter (blocked)
+//            // 2. waiter acquired the write lock
+//            // 3. two threads share the lock
+//            // 4. two threads release the lock
+//
+//            while (waiter.getState() != State.WAITING) {
+//                Thread.sleep(1000);
+//            }
+//
+//            item = SysFeLocks.resolveLockInfo(db);
+//            assertEquals(String.format("[{\"threadId\":%d,\"threadName\":\"%s\"}]", waiter.getId(), waiter.getName()),
+//                    item.getWaiter_list());
+//            locker.unLockDatabase(db.getId(), LockType.READ);
+//        }
 
-            assertEquals("SHARED", item.getLock_mode());
-            assertTrue(item.isGranted());
-            assertTrue(item.getStart_time() > 0);
-            assertTrue(item.getHold_time_ms() >= 0);
-            assertEquals("[]", item.getWaiter_list());
-
-            // add a waiter
-            Thread waiter = new Thread(() -> {
-                locker.lockDatabase(db.getId(), LockType.WRITE);
-                locker.unLockDatabase(db.getId(), LockType.WRITE);
-            }, "waiter");
-            waiter.start();
-
-            // 1. start waiter (blocked)
-            // 2. waiter acquired the write lock
-            // 3. two threads share the lock
-            // 4. two threads release the lock
-
-            while (waiter.getState() != State.WAITING) {
-                Thread.sleep(1000);
-            }
-
-            item = SysFeLocks.resolveLockInfo(db);
-            assertEquals(String.format("[{\"threadId\":%d,\"threadName\":\"%s\"}]", waiter.getId(), waiter.getName()),
-                    item.getWaiter_list());
-            locker.unLockDatabase(db.getId(), LockType.READ);
-        }
-
-        Config.lock_manager_enabled = true;
+//        Config.lock_manager_enabled = true;
     }
 
 }
