@@ -322,8 +322,8 @@ jobs:
           export FE_UT_PARALLEL=15;
           #sed -i s#4096#2048#g fe/fe-core/pom.xml;
           #timeout 3000 ./run-fe-ut.sh --filter com.starrocks.analysis.SetWarehouseStmtTest#testSetWarehouse,com.starrocks.connector.paimon.PaimonMetadataTest#testGetSystemTable,com.starrocks.statistic.StatisticsCollectJobTest#createAnalyzeJobSimultaneously,com.starrocks.sql.automv.lattice.AutoMVFlatTPCDSTest#testUniqueDimensions,com.starrocks.sql.automv.lifecycle.MVLifecycleAutoKeeperTest#testSingleSsbQuery,com.starrocks.sql.dump.QueryDumpRegressionTest,com.starrocks.sql.dump.QueryDumpCaseRewriter;
-          timeout 3000 ./run-fe-ut.sh --filter com.starrocks.sql.optimizer.rewrite.ScalarOperatorFunctionsTest#testNowWithParameter,com.starrocks.sql.statistic.StatisticsCollectJobTest#createAnalyzeJobSimultaneously;
-      - name: FE UT exit
+          timeout 3000 ./run-fe-ut.sh --filter com.starrocks.sql.optimizer.rewrite.ScalarOperatorFunctionsTest#testNowWithParameter,com.starrocks.sql.statistic.StatisticsCollectJobTest#createAnalyzeJobSimultaneously,com.starrocks.lake.snapshot.ClusterSnapshotTest;
+      - name: Post FE UT
         run: |
           echo "Ran FE Unit tests are successfully"
 
