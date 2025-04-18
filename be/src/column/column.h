@@ -169,7 +169,7 @@ public:
     // for example: column(1,2)->replicate({0,2,5}) = column(1,1,2,2,2)
     // FixedLengthColumn, BinaryColumn and ConstColumn override this function for better performance.
     // TODO(fzh): optimize replicate() for ArrayColumn, ObjectColumn and others.
-    virtual ColumnPtr replicate(const Buffer<uint32_t>& offsets) {
+    virtual StatusOr<ColumnPtr> replicate(const Buffer<uint32_t>& offsets) {
         auto dest = this->clone_empty();
         auto dest_size = offsets.size() - 1;
         DCHECK(this->size() >= dest_size) << "The size of the source column is less when duplicating it.";
@@ -287,9 +287,7 @@ public:
     // we need one buffer to hold tmp serialize data,
     // So we need to know the max serialize_size for all column element
     // The bad thing is we couldn't get the string defined len from FE when query
-    virtual uint32_t max_one_element_serialize_size() const {
-        return 16; // For Non-string type, 16 is enough.
-    }
+    virtual uint32_t max_one_element_serialize_size() const = 0;
 
     // serialize one data,The memory must allocate firstly from mempool
     virtual uint32_t serialize(size_t idx, uint8_t* pos) = 0;

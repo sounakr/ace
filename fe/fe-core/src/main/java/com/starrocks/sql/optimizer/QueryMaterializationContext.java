@@ -24,17 +24,19 @@ import com.google.common.annotations.VisibleForTesting;
 import com.google.common.collect.Maps;
 import com.google.gson.annotations.SerializedName;
 import com.starrocks.catalog.MaterializedView;
-import com.starrocks.catalog.MvRefreshArbiter;
 import com.starrocks.catalog.MvUpdateInfo;
 import com.starrocks.common.Config;
 import com.starrocks.common.profile.Tracers;
 import com.starrocks.persist.gson.GsonUtils;
 import com.starrocks.qe.ConnectContext;
+import com.starrocks.scheduler.mv.MVTimelinessMgr;
+import com.starrocks.server.GlobalStateMgr;
 import com.starrocks.sql.common.QueryDebugOptions;
 import com.starrocks.sql.optimizer.operator.logical.LogicalViewScanOperator;
 import com.starrocks.sql.optimizer.operator.scalar.ScalarOperator;
 import com.starrocks.sql.optimizer.rewrite.ReplaceColumnRefRewriter;
 import com.starrocks.sql.optimizer.rewrite.ScalarOperatorRewriter;
+import com.starrocks.sql.optimizer.rule.transformation.materialization.MvRewriteStrategy;
 import com.starrocks.sql.optimizer.rule.transformation.materialization.PredicateSplit;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -42,7 +44,6 @@ import org.apache.logging.log4j.Logger;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-
 
 /**
  * Store materialized view context during the query lifecycle which is seperated from per materialized view's context.
@@ -76,6 +77,11 @@ public class QueryMaterializationContext {
     // used to cache partition traits result for the connector
     private final QueryCacheStats queryCacheStats = new QueryCacheStats();
 
+    // mv contexts that query has been rewritten successfully by materialized view
+    private Set<MaterializationContext> rewrittenSuccessMVContexts = Sets.newHashSet();
+
+    private MvRewriteStrategy.MVRewriteStage currentRewriteStage = MvRewriteStrategy.MVRewriteStage.PHASE0;
+
     /**
      * It's used to record the cache stats of `mvQueryContextCache`.
      */
@@ -99,7 +105,6 @@ public class QueryMaterializationContext {
         }
     }
 
-    private boolean hasRewrittenSuccess = false;
 
     public QueryMaterializationContext() {
     }
@@ -215,8 +220,14 @@ public class QueryMaterializationContext {
         if (mv == null) {
             return null;
         }
-        return mvTimelinessInfos.computeIfAbsent(mv,
-                ignored -> MvRefreshArbiter.getMVTimelinessUpdateInfo(mv, true));
+        if (!mvTimelinessInfos.containsKey(mv)) {
+            MVTimelinessMgr mvTimelinessMgr = GlobalStateMgr.getCurrentState().getMaterializedViewMgr().getMvTimelinessMgr();
+            MvUpdateInfo result = mvTimelinessMgr.getMVTimelinessInfo(mv);
+            mvTimelinessInfos.put(mv, result);
+            return result;
+        } else {
+            return mvTimelinessInfos.get(mv);
+        }
     }
 
     /**
@@ -254,11 +265,31 @@ public class QueryMaterializationContext {
         this.mvQueryContextCache.invalidateAll();
     }
 
-    public void markRewriteSuccess(boolean val) {
-        this.hasRewrittenSuccess = val;
+    public void addRewrittenSuccessMVContext(MaterializationContext mvContext) {
+        rewrittenSuccessMVContexts.add(mvContext);
     }
 
     public boolean hasRewrittenSuccess() {
-        return this.hasRewrittenSuccess;
+        return !rewrittenSuccessMVContexts.isEmpty();
+    }
+
+    public boolean isNeedsFurtherMVRewrite() {
+        if (rewrittenSuccessMVContexts.isEmpty()) {
+            return true;
+        }
+        return rewrittenSuccessMVContexts
+                .stream()
+                .anyMatch(mvContext -> {
+                    final int level = mvContext.getLevel();
+                    return validCandidateMVs.stream().anyMatch(mv -> mv.getLevel() > level);
+                });
+    }
+
+    public MvRewriteStrategy.MVRewriteStage getCurrentRewriteStage() {
+        return currentRewriteStage;
+    }
+
+    public void setCurrentRewriteStage(MvRewriteStrategy.MVRewriteStage currentRewriteStage) {
+        this.currentRewriteStage = currentRewriteStage;
     }
 }
