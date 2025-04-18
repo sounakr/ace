@@ -16,5 +16,5 @@ labels: 'type/bug'
 
 ### Real behavior (Required)
 
-### StarRocks version (Required)
- - You can get the StarRocks version by executing SQL `select current_version()`
+### AkashXDB version (Required)
+ - You can get the AkashXDB version by executing SQL `select current_version()`
