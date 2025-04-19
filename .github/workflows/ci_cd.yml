@@ -106,10 +106,27 @@ jobs:
           level: error
 
 ## stage-3
+  cleanup:
+    name: Cleanup on ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    needs: [filter-paths, linting]
+    if: always()
+    continue-on-error: true
+    needs: [job1, job2, job3]
+    strategy:
+      matrix:
+        runner: [runner-1, runner-2, runner-3]  # replace with your labels
+    steps:
+      - name: Docker cleanup
+        run: |
+          docker system prune -af --volumes || true
+          docker builder prune -af || true
+## stage-3
   clang-tidy:
     runs-on: amazonlinux-self-hosted
     container: starrocks/dev-env-ubuntu:3.4.2
-    needs: [filter-paths, linting]
+    #needs: [filter-paths, linting]
+    needs: [cleanup]
     if: needs.filter-paths.outputs.be_changed == 'true'
     timeout-minutes: 90
     name: Clang-Tidy
@@ -139,11 +156,12 @@ jobs:
 
           ./build.sh --be -j 24 --with-clang-tidy --clean --enable-shared-data
 
-## stage-3
+## stage-4
   be-ut:
     runs-on: amazonlinux-self-hosted
     container: starrocks/dev-env-ubuntu:3.4.2
-    needs: [filter-paths, linting]
+    #needs: [filter-paths, linting]
+    needs: [cleanup]
     if: needs.filter-paths.outputs.be_changed == 'true'
     timeout-minutes: 90
     name: BE UT
@@ -283,7 +301,8 @@ jobs:
   fe-ut:
     runs-on: amazonlinux-self-hosted
     container: starrocks/dev-env-ubuntu:3.4.2
-    needs: [filter-paths, linting]
+    #needs: [filter-paths, linting]
+    needs: [cleanup]
     if: needs.filter-paths.outputs.fe_changed == 'true'
     name: FE UT
     # env:
@@ -336,7 +355,7 @@ jobs:
       #     retention-days: 1
       #     overwrite: true
 
-## stage-4
+## stage-5
   build:
     runs-on: amazonlinux-self-hosted
     container: starrocks/dev-env-ubuntu:3.4.2
@@ -446,7 +465,7 @@ jobs:
           rm -rf ./.??* || true
           ls -la ./
 
-## stage-5
+## stage-6
   dockerBuildPublish:
     runs-on: amazonlinux-self-hosted
     needs: build
@@ -503,17 +522,3 @@ jobs:
           docker push akashxcloud/akashxdb-ubuntu-test:${{needs.build.outputs.base_version}}-${{needs.build.outputs.git_sha}}
           docker push akashxcloud/akashxdb-ubuntu-test:latest
 
-## stage-6
-  Cleanup:
-    name: Cleanup on ${{ matrix.runner }}
-    runs-on: ${{ matrix.runner }}
-    if: always()
-    continue-on-error: true
-    strategy:
-      matrix:
-        runner: [runner-1, runner-2, runner-3]  # replace with your labels
-    steps:
-      - name: Docker cleanup
-        run: |
-          docker system prune -af --volumes || true
-          docker builder prune -af || true
