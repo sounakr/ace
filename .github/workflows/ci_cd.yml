@@ -112,7 +112,7 @@ jobs:
     needs: [filter-paths, linting]
     if: always()
     continue-on-error: true
-    needs: [job1, job2, job3]
+    needs: [filter-paths, linting]
     strategy:
       matrix:
         runner: [runner-1, runner-2, runner-3]  # replace with your labels
