@@ -505,11 +505,15 @@ jobs:
 
 ## stage-6
   Cleanup:
-      - name: Clean up Docker to free disk space
-        if: always()
+    name: Cleanup on ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    if: always()
+    continue-on-error: true
+    strategy:
+      matrix:
+        runner: [runner-1, runner-2, runner-3]  # replace with your labels
+    steps:
+      - name: Docker cleanup
         run: |
-          echo "Cleaning up unused Docker data..."
-          docker system prune -af --volumes
-
-          echo "Cleaning up dangling builder cache (buildx)..."
-          docker builder prune -af
+          docker system prune -af --volumes || true
+          docker builder prune -af || true
