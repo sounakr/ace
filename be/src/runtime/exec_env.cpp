@@ -443,31 +443,10 @@ Status ExecEnv::init(const std::vector<StorePath>& store_paths, bool as_cn) {
     config::enable_resource_group_bind_cpus = enable_bind_cpus;
     workgroup::PipelineExecutorSetConfig executors_manager_opts(
             CpuInfo::num_cores(), _max_executor_threads, num_io_threads, connector_num_io_threads,
-            CpuInfo::get_core_ids(), enable_bind_cpus, config::enable_resource_group_cpu_borrowing);
+            CpuInfo::get_core_ids(), enable_bind_cpus, config::enable_resource_group_cpu_borrowing,
+            StarRocksMetrics::instance()->get_pipeline_executor_metrics());
     _workgroup_manager = std::make_unique<workgroup::WorkGroupManager>(std::move(executors_manager_opts));
     RETURN_IF_ERROR(_workgroup_manager->start());
-
-    StarRocksMetrics::instance()->metrics()->register_hook("pipe_execution_hook", [this] {
-        int64_t driver_schedule_count = 0;
-        int64_t driver_execution_ns = 0;
-        int64_t driver_queue_len = 0;
-        int64_t driver_poller_block_queue_len = 0;
-        int64_t scan_executor_queuing = 0;
-        _workgroup_manager->for_each_executors([&](const workgroup::PipelineExecutorSet& executors) {
-            const auto metrics = executors.driver_executor()->metrics();
-            driver_schedule_count += metrics.schedule_count;
-            driver_execution_ns += metrics.driver_execution_ns;
-            driver_queue_len += metrics.driver_queue_len;
-            driver_poller_block_queue_len += metrics.driver_poller_block_queue_len;
-            scan_executor_queuing += executors.scan_executor()->num_tasks();
-        });
-        StarRocksMetrics::instance()->pipe_driver_schedule_count.set_value(driver_schedule_count);
-        StarRocksMetrics::instance()->pipe_driver_execution_time.set_value(driver_execution_ns);
-        StarRocksMetrics::instance()->pipe_driver_queue_len.set_value(driver_queue_len);
-        StarRocksMetrics::instance()->pipe_poller_block_queue_len.set_value(driver_poller_block_queue_len);
-        StarRocksMetrics::instance()->pipe_scan_executor_queuing.set_value(scan_executor_queuing);
-    });
-
     workgroup::DefaultWorkGroupInitialization default_workgroup_init;
 
     if (store_paths.empty() && as_cn) {
@@ -850,46 +829,36 @@ void ExecEnv::try_release_resource_before_core_dump() {
 
     if (_workgroup_manager != nullptr && need_release("connector_scan_executor")) {
         _workgroup_manager->for_each_executors([](auto& executors) { executors.connector_scan_executor()->close(); });
-        LOG(INFO) << "close connector scan executor";
     }
     if (_workgroup_manager != nullptr && need_release("olap_scan_executor")) {
         _workgroup_manager->for_each_executors([](auto& executors) { executors.scan_executor()->close(); });
-        LOG(INFO) << "close olap scan executor";
     }
     if (_thread_pool != nullptr && need_release("non_pipeline_scan_thread_pool")) {
         _thread_pool->shutdown();
-        LOG(INFO) << "shutdown non-pipeline scan thread pool";
     }
     if (_pipeline_prepare_pool != nullptr && need_release("pipeline_prepare_thread_pool")) {
         _pipeline_prepare_pool->shutdown();
-        LOG(INFO) << "shutdown pipeline prepare thread pool";
     }
     if (_pipeline_sink_io_pool != nullptr && need_release("pipeline_sink_io_thread_pool")) {
         _pipeline_sink_io_pool->shutdown();
-        LOG(INFO) << "shutdown pipeline sink io thread pool";
     }
     if (_query_rpc_pool != nullptr && need_release("query_rpc_thread_pool")) {
         _query_rpc_pool->shutdown();
-        LOG(INFO) << "shutdown query rpc thread pool";
     }
     if (_agent_server != nullptr && need_release("publish_version_worker_pool")) {
         _agent_server->stop_task_worker_pool(TaskWorkerType::PUBLISH_VERSION);
-        LOG(INFO) << "stop task worker pool for publish version";
     }
     if (_workgroup_manager != nullptr && need_release("wg_driver_executor")) {
         _workgroup_manager->for_each_executors([](auto& executors) { executors.driver_executor()->close(); });
-        LOG(INFO) << "stop worker group driver executor";
     }
     auto* storage_page_cache = StoragePageCache::instance();
     if (storage_page_cache != nullptr && need_release("data_cache")) {
         storage_page_cache->set_capacity(0);
-        LOG(INFO) << "release storage page cache memory";
     }
     if (_block_cache != nullptr && _block_cache->available() && need_release("data_cache")) {
         // TODO: Currently, block cache don't support shutdown now,
         //  so here will temporary use update_mem_quota instead to release memory.
         (void)_block_cache->update_mem_quota(0, false);
-        LOG(INFO) << "release block cache";
     }
 }
 

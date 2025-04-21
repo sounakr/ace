@@ -22,7 +22,7 @@ ARG predownload_thirdparty=false
 ARG thirdparty_url=https://cdn-thirdparty.starrocks.com/starrocks-thirdparty-main-20240411.tar
 ARG commit_id
 # check thirdparty/starlet-artifacts-version.sh, to get the right tag
-ARG starlet_tag=v3.4-rc3
+ARG starlet_tag=v3.4-rc5
 # build for which linux distro: centos7|ubuntu
 ARG distro=ubuntu
 # Token to access artifacts in private github repositories.
@@ -30,11 +30,8 @@ ARG GITHUB_TOKEN
 # the root directory to build the project
 ARG BUILD_ROOT=/build
 
-
-
 FROM starrocks/toolchains-${distro}:main-20240831 as base
 ENV STARROCKS_THIRDPARTY=/var/local/thirdparty
-
 
 WORKDIR /
 
@@ -48,12 +45,11 @@ ARG BUILD_ROOT
 
 COPY . $BUILD_ROOT
 RUN if test "x$predownload_thirdparty" = "xtrue" ; then \
-    wget --progress=dot:mega --tries=3 --read-timeout=60 --connect-timeout=15 --no-check-certificate ${thirdparty_url} -O thirdparty.tar ; \
-    mkdir -p ${BUILD_ROOT}/thirdparty/src && tar -xf thirdparty.tar -C ${BUILD_ROOT}/thirdparty/src ; \
+        wget --progress=dot:mega --tries=3 --read-timeout=60 --connect-timeout=15 --no-check-certificate ${thirdparty_url} -O thirdparty.tar ; \
+        mkdir -p ${BUILD_ROOT}/thirdparty/src && tar -xf thirdparty.tar -C ${BUILD_ROOT}/thirdparty/src ; \
     fi
 RUN mkdir -p $STARROCKS_THIRDPARTY/installed && cd ${BUILD_ROOT}/thirdparty && \
-    PARALLEL=`nproc` GH_TOKEN=${GITHUB_TOKEN} ./build-thirdparty.sh && cp -r installed $STARROCKS_THIRDPARTY/
-
+     PARALLEL=`nproc` GH_TOKEN=${GITHUB_TOKEN} ./build-thirdparty.sh && cp -r installed $STARROCKS_THIRDPARTY/
 # create empty maven directories
 RUN mkdir -p /root/.m2 /root/.mvn
 
@@ -62,8 +58,8 @@ FROM builder_stage1 as build_prebuild_mvn_true
 ARG BUILD_ROOT
 # set the maven settings and download the dependency jars
 RUN cp -a ${BUILD_ROOT}/docker/dockerfiles/dev-env/mvn/* /root/.mvn/ ; \
-    export MAVEN_OPTS='-Dmaven.artifact.threads=128' ; cd ${BUILD_ROOT} ; ./build.sh --fe || true ; \
-    cd java-extensions ; mvn package -DskipTests || true
+        export MAVEN_OPTS='-Dmaven.artifact.threads=128' ; cd ${BUILD_ROOT} ; ./build.sh --fe || true ; \
+        cd java-extensions ; mvn package -DskipTests || true
 
 FROM builder_stage1 as build_prebuild_mvn_false
 # do nothing
@@ -81,17 +77,15 @@ ARG BUILD_ROOT
 # remove unnecessary and big starlet dependencies
 COPY --from=builder_stage1 ${BUILD_ROOT}/docker/dockerfiles/dev-env/starlet_exclude.txt .
 RUN while read line; do \
-    if [[ "$line" == \#* ]] ; then \
-    continue ; \
-    fi ; \
-    rm -rvf /release/$line ; \
+        if [[ "$line" == \#* ]] ; then \
+            continue ; \
+        fi ; \
+        rm -rvf /release/$line ; \
     done < starlet_exclude.txt
 
 FROM base as builder_stage2
 
 RUN apt-get update && apt-get install -y ninja-build && apt-get install -y build-essential && apt-get install -y curl && apt-get install -y gdb && apt-get install -y git
-RUN ninja --version
-
 
 # Set non-interactive mode to avoid interactive prompts during package installation
 ENV DEBIAN_FRONTEND=noninteractive
@@ -158,8 +152,6 @@ RUN set -eux \
     && yum install -y fontconfig \
     && yum clean all
 
-
-
 FROM base as dev-env
 # Final stage: collect all artifacts
 ARG commit_id
@@ -182,7 +174,6 @@ ENV JAVA_HOME=/usr/lib/jvm/java-17-amazon-corretto
 
 RUN update-alternatives --install /usr/bin/java java /usr/lib/jvm/java-17-amazon-corretto/bin/java 1 \
     && update-alternatives --set java /usr/lib/jvm/java-17-amazon-corretto/bin/java
-
 
 COPY --from=builder_stage2 /etc/sudoers /etc/sudoers
 # Copy maven dependencies

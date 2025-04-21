@@ -108,48 +108,21 @@ public:
 
     virtual Status next_batch(const SparseRange<>& range, Column* dst);
 
+    virtual StatusOr<std::vector<std::pair<int64_t, int64_t>>> get_io_range_vec(const SparseRange<>& range,
+                                                                                Column* dst) {
+        return Status::NotSupported("Not Implemented");
+    }
+
     Status convert_sparse_range_to_io_range(const SparseRange<>& range) {
         if (auto sharedBufferStream = dynamic_cast<io::SharedBufferedInputStream*>(_opts.read_file);
             sharedBufferStream == nullptr) {
             return Status::OK();
         }
 
-        auto reader = get_column_reader();
-        if (reader == nullptr) {
-            // should't happen
-            LOG(INFO) << "column reader nullptr, filename: " << _opts.read_file->filename();
-            return Status::OK();
-        }
-
         std::vector<io::SharedBufferedInputStream::IORange> result;
-        std::vector<std::pair<int, int>> page_index;
-        int prev_page_index = -1;
-        for (auto index = 0; index < range.size(); index++) {
-            auto row_start = range[index].begin();
-            auto row_end = range[index].end() - 1;
-            OrdinalPageIndexIterator iter_start;
-            OrdinalPageIndexIterator iter_end;
-            RETURN_IF_ERROR(reader->seek_at_or_before(row_start, &iter_start));
-            RETURN_IF_ERROR(reader->seek_at_or_before(row_end, &iter_end));
-
-            if (prev_page_index == iter_start.page_index()) {
-                // merge page index
-                page_index.back().second = iter_end.page_index();
-            } else {
-                page_index.emplace_back(std::make_pair(iter_start.page_index(), iter_end.page_index()));
-            }
-
-            prev_page_index = iter_end.page_index();
-        }
-
-        for (auto pair : page_index) {
-            OrdinalPageIndexIterator iter_start;
-            OrdinalPageIndexIterator iter_end;
-            RETURN_IF_ERROR(reader->seek_by_page_index(pair.first, &iter_start));
-            RETURN_IF_ERROR(reader->seek_by_page_index(pair.second, &iter_end));
-            auto offset = iter_start.page().offset;
-            auto size = iter_end.page().offset - offset + iter_end.page().size;
-            io::SharedBufferedInputStream::IORange io_range(offset, size);
+        ASSIGN_OR_RETURN(auto vec, get_io_range_vec(range, nullptr));
+        for (auto e : vec) {
+            io::SharedBufferedInputStream::IORange io_range(e.first, e.second);
             result.emplace_back(io_range);
         }
 

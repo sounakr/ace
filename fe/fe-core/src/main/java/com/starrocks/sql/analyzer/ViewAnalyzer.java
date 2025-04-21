@@ -55,7 +55,7 @@ public class ViewAnalyzer {
             }
             List<Column> viewColumns = analyzeViewColumns(stmt.getQueryStatement().getQueryRelation(), stmt.getColWithComments());
             stmt.setColumns(viewColumns);
-            String viewSql = AstToSQLBuilder.toSQL(stmt.getQueryStatement());
+            String viewSql = AstToSQLBuilder.toSQLWithCredential(stmt.getQueryStatement());
             stmt.setInlineViewDef(viewSql);
             return null;
         }
@@ -78,6 +78,10 @@ public class ViewAnalyzer {
 
             if (!(table instanceof View)) {
                 throw new SemanticException("The specified table [" + tableName + "] is not a view");
+            }
+
+            if (stmt.getAlterClause() == null) {
+                return null;
             }
 
             AlterClause alterClause = stmt.getAlterClause();
