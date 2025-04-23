@@ -1,7 +1,8 @@
 #!/bin/bash
 
-export STARROCKS_HOME=/workspaces/akashxdb
+export STARROCKS_HOME=/workspace
 
+source ${STARROCKS_HOME}/bin/common.sh
 apt update
 apt install -y clangd-12
 update-alternatives --install /usr/bin/clangd clangd /usr/bin/clangd-12 100
