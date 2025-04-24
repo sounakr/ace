@@ -1,0 +1,20 @@
+version: '3.8'
+
+services:
+  app:
+    container_name: app
+    image: akashxcloud/dev-env-ubuntu:latest
+    volumes:
+      # Mount the root folder that contains .git
+      - ./:/workspace
+    user: "root"
+    working_dir: /workspace
+    command: sleep infinity
+    tty: true # Enables interactive terminal
+    stdin_open: true # Keeps STDIN open for interaction
+    networks:
+      - akashx_internal
+
+networks:
+  akashx_internal:
+    driver: 'bridge'

@@ -5,15 +5,12 @@
       {
             "command": "clean install",
             "debug": false
-      },
-      {
-            "command": "spring-boot:run -Dcompile.skip=true -Dspring-boot.run.jvmArguments=\"-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=8000\""
       }
      ],
     "maven.terminal.customEnv": [
           {
                 "environmentVariable": "JAVA_HOME",
-                "value": "/usr/lib/jvm/java-11-openjdk-arm64"
+                "value": "/usr/lib/jvm/java-17-amazon-corretto"
           }
     ],
     "java.compile.nullAnalysis.mode": "automatic",
@@ -27,10 +24,10 @@
     "maven.projectOpenBehavior": "Add to Workspace",
     "maven.view": "hierarchical",
     "java.maven.downloadSources": true,
-    "java.jdt.ls.java.home": "/usr/lib/jvm/java-11-openjdk-arm64",
+    "java.jdt.ls.java.home": "/usr/lib/jvm/java-17-amazon-corretto",
     "java.dependency.packagePresentation": "hierarchical",
     "java.debug.settings.console": "internalConsole",
-    "maven.executable.options": "-DskipTests -Dcheckstyle.skip",
+    "maven.executable.options": "-DskipTests",
     "maven.showInExplorerContextMenu": true,
     "maven.excludedFolders": [
           "**/.*",

@@ -1,34 +1,26 @@
-// For format details, see https://aka.ms/devcontainer.json. For config options, see the
-// README at: https://github.com/devcontainers/templates/tree/main/src/cpp
-// 
-// ***************************************************************************************
-// Instructions
-// 1. execute the following command in a terminal outside of IDEs
-//
-//    cd <work_dir>
-//    git clone git@github.com:AkashXcloud/akashxdb.git
-//
-// 2. start VScode, under "File" menu, click "Open Folder...", 
-//    navigate to <work_dir>/akashxdb, click "Open"
-//    a prompt window will pop up, click "Reopen in Container"
-//
-// 3. to open BE project, once container is opened, from a Terminal:
-//    (if any window pops up to recommended extensions, click "Install")
-//    cd ./be
-//    code .
-//
-// 4. once a new VScode window is opened for BE project, from the bottom bar of the window,
-//    click the first tool icon to Select a preset configure for be (Debug, or Release),
-//    then click the "Build" with gear icon, to start building the selected target(BE)
-// ***************************************************************************************
-//
 {
-      "name": "AkashxDB Development",
-      "image": "akashxcloud/dev-env-ubuntu:latest",
-      "postCreateCommand": " apt-get update && apt-get install -y wget && bash /workspaces/${localWorkspaceFolderBasename}/.devcontainer/setup.sh && java -version",
+    
+      "name": "Akashx Development Environment",
+      "dockerComposeFile": [
+            "../docker-compose-dev.yml"
+      ],
+      "onCreateCommand": "bash -c \"chmod +x /workspace/.devcontainer/setup.sh && /workspace/.devcontainer/setup.sh\"",
+      "service": "app",
+      "runServices": [
+      ],
+      "workspaceFolder": "/workspace",
+      "remoteUser": "root",
       "customizations": {
             "jetbrains": {
-                  "backend": "IntelliJ"
+                  "backend": "IntelliJ",
+                  "extensions": [
+                        "com.intellij.cmake",
+                        "com.jetbrains.cidr.lang",
+                        "com.intellij.java",
+                        "com.intellij.maven",
+                        "com.intellij.spring",
+                        "org.jetbrains.plugins.gradle"
+                  ]
             },
             "vscode": {
                   "extensions": [
@@ -64,6 +56,7 @@
                         "terminal.integrated.automationProfile.linux": {
                               "path": "bash"
                         },
+                        "cmake.cmakePath": "cmake",
                         "cmake.environment": {
                               "STARROCKS_GCC_HOME": "/"
                         },
@@ -85,15 +78,16 @@
                               {
                                     "command": "clean install",
                                     "debug": false
-                              },
-                              {
-                                    "command": "spring-boot:run -Dcompile.skip=true -Dspring-boot.run.jvmArguments=\"-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=8000\""
                               }
                         ],
                         "maven.terminal.customEnv": [
                               {
                                     "environmentVariable": "JAVA_HOME",
-                                    "value": "/usr/lib/jvm/java-22-openjdk"
+                                    "value": "/usr/lib/jvm/java-17-amazon-corretto"
+                              },
+                              {
+                                    "environmentVariable": "GENERATOR",
+                                    "value": "Ninja"
                               }
                         ],
                         "java.compile.nullAnalysis.mode": "automatic",
@@ -107,10 +101,10 @@
                         "maven.projectOpenBehavior": "Add to Workspace",
                         "maven.view": "hierarchical",
                         "java.maven.downloadSources": true,
-                        "java.jdt.ls.java.home": "/usr/lib/jvm/java-22-openjdk",
+                        "java.jdt.ls.java.home": "/usr/lib/jvm/java-17-amazon-corretto",
                         "java.dependency.packagePresentation": "hierarchical",
                         "java.debug.settings.console": "internalConsole",
-                        "maven.executable.options": "-DskipTests -Dcheckstyle.skip",
+                        "maven.executable.options": "-DskipTests",
                         "maven.showInExplorerContextMenu": true,
                         "maven.excludedFolders": [
                               "**/.*",
@@ -128,9 +122,19 @@
                                     "${workspaceFolder}/fe-core/target/lib/log4j-slf4j2-impl-2.23.1.jar"
                               ],
                               "sources": {}
-                        }
+                        },
+                        "editor.formatOnSave": true,
+                        "java.format.enabled": true,
+                        "java.format.settings.url": "file:${workspaceFolder}/eclipse-java-google-style.xml",
+                        "java.format.onType.enabled": true,
+                        "java.format.comments.enabled": true,
+                        "java.format.settings.profile": "GoogleStyle"
                   }
             }
+      },
+      "hostRequirements": {
+            "cpus": 12,
+            "memory": "12gb"
       },
       "forwardPorts": [
             //FE ports
@@ -151,13 +155,4 @@
             9061,
             9071
       ],
-      "containerEnv": {
-            "STARROCKS_HOME": "/workspaces/akashxdb",
-            "CONF_DIR": "/workspaces/akashxdb/conf",
-            "LOG_DIR": "/workspaces/akashxdb/log",
-            "PID_DIR": "/workspaces/akashxdb/bin",
-            "STARROCKS_GCC_HOME": "/usr",
-            "PYTHON": "/bin/python3"
-      },
-      "remoteUser": "root"
 }
