@@ -78,9 +78,6 @@
                               {
                                     "command": "clean install",
                                     "debug": false
-                              },
-                              {
-                                    "command": "spring-boot:run -Dcompile.skip=true -Dspring-boot.run.jvmArguments=\"-agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=8000\""
                               }
                         ],
                         "maven.terminal.customEnv": [
@@ -107,7 +104,7 @@
                         "java.jdt.ls.java.home": "/usr/lib/jvm/java-17-amazon-corretto",
                         "java.dependency.packagePresentation": "hierarchical",
                         "java.debug.settings.console": "internalConsole",
-                        "maven.executable.options": "-DskipTests -Dcheckstyle.skip",
+                        "maven.executable.options": "-DskipTests",
                         "maven.showInExplorerContextMenu": true,
                         "maven.excludedFolders": [
                               "**/.*",
@@ -158,12 +155,4 @@
             9061,
             9071
       ],
-      // "containerEnv": {
-      //       "STARROCKS_HOME": "/workspace/akashxdb",
-      //       "CONF_DIR": "/workspace/akashxdb/conf",
-      //       "LOG_DIR": "/workspace/akashxdb/log",
-      //       "PID_DIR": "/workspace/akashxdb/bin",
-      //       "STARROCKS_GCC_HOME": "/usr",
-      //       "PYTHON": "/bin/python3"
-      // }
 }
