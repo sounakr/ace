@@ -11,9 +11,6 @@ create view v2 security invoker as select * from t1;
 create view v3 security invoker as select * from v2;
 -- result:
 -- !result
-create view v3 security invoker as select * from v2;
--- result:
--- !result
 create user if not exists u1;
 -- result:
 -- !result
