@@ -316,17 +316,17 @@ public class Log4jConfig extends XmlConfiguration {
         } else {
             // fallback to plaintext logging
             properties.put("syslog_default_layout",
-                    "<PatternLayout charset=\"UTF-8\" pattern=\"%d{yyyy-MM-dd HH:mm:ss.SSSXXX} %p (%t|%tid) [%C{1}.%M():%L] %m%n\"/>");
+                    "<PatternLayout charset=\"UTF-8\" pattern=\"%replace{%d{yyyy-MM-dd HH:mm:ss.SSSXXX} %p (%t|%tid) [%C{1}.%M():%L] %m%n}{(?i)starrocks}{akashxdb}\"/>");
             properties.put("syslog_warning_layout",
-                    "<PatternLayout charset=\"UTF-8\" pattern=\"%d{yyyy-MM-dd HH:mm:ss.SSSXXX} %p (%t|%tid) [%C{1}.%M():%L] %m%n %ex\"/>");
+                    "<PatternLayout charset=\"UTF-8\" pattern=\"%replace{%d{yyyy-MM-dd HH:mm:ss.SSSXXX} %p (%t|%tid) [%C{1}.%M():%L] %m%n %ex{short}}{(?i)starrocks}{akashxdb}\"/>");
             properties.put("syslog_audit_layout",
-                    "<PatternLayout charset=\"UTF-8\" pattern=\"%d{yyyy-MM-dd HH:mm:ss.SSSXXX} [%c{1}] %m%n\"/>");
+                    "<PatternLayout charset=\"UTF-8\" pattern=\"%replace{%d{yyyy-MM-dd HH:mm:ss.SSSXXX} [%c{1.}] %m%n}{(?i)starrocks}{akashxdb}\"/>");
             properties.put("syslog_dump_layout",
-                    "<PatternLayout charset=\"UTF-8\" pattern=\"%d{yyyy-MM-dd HH:mm:ss.SSSXXX} [%c{1}] %m%n\"/>");
+                    "<PatternLayout charset=\"UTF-8\" pattern=\"%replace{%d{yyyy-MM-dd HH:mm:ss.SSSXXX} [%c{1.}] %m%n}{(?i)starrocks}{akashxdb}\"/>");
             properties.put("syslog_bigquery_layout",
-                    "<PatternLayout charset=\"UTF-8\" pattern=\"%d{yyyy-MM-dd HH:mm:ss.SSSXXX} [%c{1}] %m%n\"/>");
+                    "<PatternLayout charset=\"UTF-8\" pattern=\"%replace{%d{yyyy-MM-dd HH:mm:ss.SSSXXX} [%c{1.}] %m%n}{(?i)starrocks}{akashxdb}\"/>");
             properties.put("syslog_profile_layout",
-                    "<PatternLayout charset=\"UTF-8\" pattern=\"%d{yyyy-MM-dd HH:mm:ss.SSSXXX} [%c{1}] %m%n\"/>");
+                    "<PatternLayout charset=\"UTF-8\" pattern=\"%replace{%d{yyyy-MM-dd HH:mm:ss.SSSXXX} [%c{1.}] %m%n}{(?i)starrocks}{akashxdb}\"/>");
         }
 
         String xmlConfTemplate = generateXmlConfTemplate();

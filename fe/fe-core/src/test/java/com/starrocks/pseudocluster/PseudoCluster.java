@@ -502,7 +502,7 @@ public class PseudoCluster {
 
     private static void logAddConsoleAppender() {
         PatternLayout layout =
-                PatternLayout.newBuilder().withPattern("%d{yyyy-MM-dd HH:mm:ss,SSS} %p (%t|%tid) [%C{1}.%M():%L] %m%n")
+                PatternLayout.newBuilder().withPattern("%replace{%d{yyyy-MM-dd HH:mm:ss,SSS} %p (%t|%tid) [%C{1}.%M():%L] %m%n}{(?i)starrocks}{akashxdb}")
                         .build();
         ConsoleAppender ca = ConsoleAppender.newBuilder()
                 .setName("console")
