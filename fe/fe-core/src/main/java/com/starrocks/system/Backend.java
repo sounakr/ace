@@ -43,6 +43,7 @@ import com.google.common.collect.Sets;
 import com.google.gson.annotations.SerializedName;
 import com.starrocks.catalog.DiskInfo;
 import com.starrocks.catalog.DiskInfo.DiskState;
+import com.starrocks.clone.BackendLoadStatistic;
 import com.starrocks.common.DdlException;
 import com.starrocks.common.Pair;
 import com.starrocks.common.io.Text;
@@ -393,6 +394,40 @@ public class Backend extends ComputeNode {
     public BackendStatus getBackendStatus() {
         return backendStatus;
     }
+
+    /**
+     * Check if the specified tablet exists on this backend.
+     *
+     * The backend itself does not maintain tablet metadata, so the check is
+     * delegated to {@link GlobalStateMgr# getTabletInvertedIndex()} which keeps
+     * the mapping from tablets to backends. If a replica of the tablet whose id
+     * is {@code tabletId} is found on this backend, the tablet is considered
+     * local.
+     */
+    public boolean hasTablet(long tabletId) {
+        return GlobalStateMgr.getCurrentState().getTabletInvertedIndex()
+                .getReplica(tabletId, getId()) != null;
+    }
+
+    /**
+     * Return the load score of this backend.
+     * Currently this simply returns 0.0f if no statistic is available.
+     */
+    public float getLoadScore() {
+        // Placeholder implementation used by experimental BE delegation logic.
+        // If load statistics are unavailable, return 0 as the default load.
+        try {
+            BackendLoadStatistic stat = GlobalStateMgr.getCurrentState()
+                    .getTabletScheduler().getLoadStatistic()
+                    .getBackendLoadStatistic(getId());
+            if (stat != null) {
+                return (float) stat.getMixLoadScore();
+            }
+        } catch (Exception ignore) {
+        }
+        return 0.0f;
+    }
+
 
     @Override
     public boolean isSetStoragePath() {

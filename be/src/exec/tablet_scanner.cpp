@@ -285,9 +285,15 @@ Status TabletScanner::get_chunk(RuntimeState* state, Chunk* chunk) {
             DCHECK_CHUNK(chunk);
         }
         if (!_conjunct_ctxs.empty()) {
+            LOG(INFO) << "[TABLET_SCANNER_DEBUG] Applying " << _conjunct_ctxs.size() << " conjuncts to chunk with " << chunk->num_rows() << " rows";
             SCOPED_TIMER(_expr_filter_timer);
+            size_t rows_before_filter = chunk->num_rows();
             RETURN_IF_ERROR(ExecNode::eval_conjuncts(_conjunct_ctxs, chunk));
+            size_t rows_after_filter = chunk->num_rows();
+            LOG(INFO) << "[TABLET_SCANNER_DEBUG] Filter applied: " << rows_before_filter << " -> " << rows_after_filter << " rows";
             DCHECK_CHUNK(chunk);
+        } else {
+            LOG(WARNING) << "[TABLET_SCANNER_DEBUG] NO conjuncts to apply - chunk has " << chunk->num_rows() << " rows (unfiltered)";
         }
         TRY_CATCH_ALLOC_SCOPE_END()
     } while (chunk->num_rows() == 0);

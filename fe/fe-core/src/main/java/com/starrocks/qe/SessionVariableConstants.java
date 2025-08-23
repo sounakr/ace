@@ -71,7 +71,10 @@ public class SessionVariableConstants {
         COMPUTE_NODES_ONLY,
 
         // both select compute node and backend in scheduler policy
-        ALL_NODES
+        ALL_NODES,
+
+        // force all fragments to execute on compute nodes only, used for BE delegation
+        FORCE_CN_ONLY
     }
 
     public enum AggregationStage {

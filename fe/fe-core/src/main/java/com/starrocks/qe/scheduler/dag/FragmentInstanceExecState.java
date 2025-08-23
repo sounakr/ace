@@ -179,6 +179,17 @@ public class FragmentInstanceExecState {
         transitionState(State.CREATED, State.DEPLOYING);
 
         TNetworkAddress brpcAddress = worker.getBrpcAddress();
+
+        // Log fragment deployment initiation
+        LOG.warn("[DELEGATE_FRAGMENT_DEPLOYMENT] Initiating fragment deployment: QueryId={}, FragmentId={}, InstanceId={}, " +
+                        "Worker={}:{} (id={}), Protocol={}, SerializedRequest={}",
+                DebugUtil.printId(jobSpec.getQueryId()),
+                fragmentId,
+                DebugUtil.printId(instanceId),
+                brpcAddress.hostname, brpcAddress.port, worker.getId(),
+                jobSpec.getPlanProtocol(),
+                (serializedRequest != null && serializedRequest.length != 0) ? "YES" : "NO");
+
         try {
             // when `set enable_plan_serialize_concurrently = false` or encountered exception when serializing.
             if (serializedRequest != null && serializedRequest.length != 0) {
@@ -294,6 +305,12 @@ public class FragmentInstanceExecState {
         MetricRepo.COUNTER_BRPC_EXEC_PLAN_FRAGMENT.increase(1L);
         if (code == TStatusCode.OK) {
             transitionState(State.DEPLOYING, State.EXECUTING);
+            LOG.warn("[DELEGATE_FRAGMENT_DEPLOYMENT] Fragment deployment successful: QueryId={}, FragmentId={}, InstanceId={}, " +
+                            "Worker={}:{} (id={})",
+                    DebugUtil.printId(jobSpec.getQueryId()),
+                    fragmentId,
+                    DebugUtil.printId(instanceId),
+                    address.hostname, address.port, worker.getId());
         } else {
             MetricRepo.COUNTER_BRPC_EXEC_PLAN_FRAGMENT_ERROR.increase(1L);
             transitionState(State.DEPLOYING, State.FAILED);
@@ -303,8 +320,13 @@ public class FragmentInstanceExecState {
             }
             errMsg += " " + String.format("backend [id=%d] [host=%s]", worker.getId(), address.getHostname());
 
-            LOG.warn("exec plan fragment failed, errmsg={}, code={}, fragmentId={}, backend={}:{}",
-                    errMsg, code, getFragmentId(), address.hostname, address.port);
+            LOG.warn("[DELEGATE_FRAGMENT_DEPLOYMENT] Fragment deployment failed: QueryId={}, FragmentId={}, InstanceId={}, " +
+                            "Worker={}:{} (id={}), Error={}, Code={}",
+                    DebugUtil.printId(jobSpec.getQueryId()),
+                    fragmentId,
+                    DebugUtil.printId(instanceId),
+                    address.hostname, address.port, worker.getId(),
+                    errMsg, code);
         }
 
         requestToDeploy = null;

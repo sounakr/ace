@@ -23,6 +23,13 @@
 
 namespace starrocks::pipeline {
 Status ExchangeSourceOperator::prepare(RuntimeState* state) {
+    LOG(WARNING) << "[EXCHANGE_SOURCE_LIFECYCLE] ExchangeSourceOperator::prepare starting:"
+                 << " fragment_instance_id=" << print_id(state->fragment_instance_id())
+                 << " query_id=" << print_id(state->query_id())
+                 << " operator_id=" << _id
+                 << " driver_sequence=" << _driver_sequence
+                 << " thread_id=" << std::this_thread::get_id();
+    
     RETURN_IF_ERROR(SourceOperator::prepare(state));
     _stream_recvr = static_cast<ExchangeSourceOperatorFactory*>(_factory)->create_stream_recvr(state);
     _stream_recvr->bind_profile(_driver_sequence, _unique_metrics);
@@ -47,6 +54,14 @@ Status ExchangeSourceOperator::set_finishing(RuntimeState* state) {
 StatusOr<ChunkPtr> ExchangeSourceOperator::pull_chunk(RuntimeState* state) {
     auto chunk = std::make_unique<Chunk>();
     RETURN_IF_ERROR(_stream_recvr->get_chunk_for_pipeline(&chunk, _driver_sequence));
+    
+    if (chunk && chunk->num_rows() > 0) {
+        LOG(WARNING) << "[EXCHANGE_SOURCE_LIFECYCLE] ExchangeSourceOperator::pull_chunk produced:"
+                     << " chunk_rows=" << chunk->num_rows()
+                     << " operator_id=" << _id
+                     << " driver_sequence=" << _driver_sequence;
+    }
+    
     RETURN_IF_ERROR(eval_no_eq_join_runtime_in_filters(chunk.get()));
     eval_runtime_bloom_filters(chunk.get());
     return std::move(chunk);

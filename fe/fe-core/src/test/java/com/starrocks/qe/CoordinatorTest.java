@@ -238,4 +238,37 @@ public class CoordinatorTest extends PlanTestBase {
         Assert.assertEquals(1, instances.size());
 
     }
+
+    @Test
+    public void testBeDelegationScheduling() throws Exception {
+        // Enable BE delegation
+        ctx.getSessionVariable().setEnableBeScanDelegate(true);
+
+        // Create a test fragment with scan node
+        PlanFragment fragment = genFragment();
+        OlapScanNode scanNode = new OlapScanNode(new PlanNodeId(2), new TupleDescriptor(new TupleId(1)));
+        fragment.setPlanRoot(scanNode);
+
+        // Create coordinator with the fragment
+        DefaultCoordinator coordinator = new DefaultCoordinator.Factory().createQueryScheduler(
+                ctx,
+                Collections.singletonList(fragment),
+                Collections.singletonList(scanNode),
+                new TDescriptorTable()
+        );
+
+        // Prepare execution
+        coordinator.prepareExec();
+
+        // Verify all instances are scheduled to CNs
+        ExecutionFragment execFragment = coordinator.getPrepareInfo().getExecutionDAG().getFragment(fragment.getFragmentId());
+        for (FragmentInstance instance : execFragment.getInstances()) {
+            Assert.assertTrue("Instance should be scheduled to CN",
+                    coordinator.getPrepareInfo().getWorkerProvider().isComputeNode(instance.getWorker()));
+        }
+
+        // Verify scan node has BE delegation enabled
+        Assert.assertTrue("Scan node should have BE delegation enabled",
+                scanNode.isBeDelegationEnabled());
+    }
 }

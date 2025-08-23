@@ -37,10 +37,22 @@ HashJoinBuildOperator::HashJoinBuildOperator(OperatorFactory* factory, int32_t i
           _distribution_mode(distribution_mode) {}
 
 Status HashJoinBuildOperator::push_chunk(RuntimeState* state, const ChunkPtr& chunk) {
+    LOG(WARNING) << "[HASH_JOIN_BUILD_LIFECYCLE] HashJoinBuildOperator::push_chunk:"
+                 << " chunk_rows=" << (chunk ? chunk->num_rows() : 0)
+                 << " operator_id=" << _id
+                 << " driver_sequence=" << _driver_sequence;
+    
     return _join_builder->append_chunk_to_ht(chunk);
 }
 
 Status HashJoinBuildOperator::prepare(RuntimeState* state) {
+    LOG(WARNING) << "[HASH_JOIN_BUILD_LIFECYCLE] HashJoinBuildOperator::prepare starting:"
+                 << " fragment_instance_id=" << print_id(state->fragment_instance_id())
+                 << " query_id=" << print_id(state->query_id())
+                 << " operator_id=" << _id
+                 << " driver_sequence=" << _driver_sequence
+                 << " thread_id=" << std::this_thread::get_id();
+    
     RETURN_IF_ERROR(Operator::prepare(state));
 
     _partial_rf_merger->incr_builder();

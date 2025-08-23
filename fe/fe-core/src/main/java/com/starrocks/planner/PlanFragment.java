@@ -910,6 +910,43 @@ public class PlanFragment extends TreeNode<PlanFragment> {
         }
     }
 
+    /**
+     * Walks the plan tree of this fragment and substitutes {@code target}
+     * with {@code replacement}. The traversal does not cross fragment
+     * boundaries, i.e. children of {@link ExchangeNode}s are skipped.
+     *
+     * @param target       the node to be replaced
+     * @param replacement  the new node
+     */
+    public void replaceNode(PlanNode target, PlanNode replacement) {
+        Preconditions.checkNotNull(target);
+        Preconditions.checkNotNull(replacement);
+
+        if (planRoot == target) {
+            setPlanRoot(replacement);
+            return;
+        }
+
+        Deque<PlanNode> dq = new LinkedList<>();
+        dq.add(planRoot);
+        while (!dq.isEmpty()) {
+            PlanNode node = dq.poll();
+            if (node instanceof ExchangeNode) {
+                continue;
+            }
+            List<PlanNode> children = node.getChildren();
+            for (int i = 0; i < children.size(); i++) {
+                PlanNode child = children.get(i);
+                if (child == target) {
+                    node.setChild(i, replacement);
+                    setFragmentInPlanTree(replacement);
+                    return;
+                }
+                dq.add(child);
+            }
+        }
+    }
+
     private RoaringBitmap collectNonBroadcastRfIds(PlanNode root) {
         RoaringBitmap filterIds = root.getChildren().stream()
                 .filter(child -> child.getFragmentId().equals(root.getFragmentId()))

@@ -39,8 +39,8 @@ include "Data.thrift"
 include "Types.thrift"
 include "Exprs.thrift"
 include "DataSinks.thrift"
-include "PlanNodes.thrift"
 include "Partitions.thrift"
+include "PlanNodes.thrift"
 
 struct TCacheParam {
    1: optional i32 id;
@@ -113,20 +113,3 @@ struct TPlanFragment {
   24: optional TGroupExecutionParam group_execution_param
 }
 
-// location information for a single scan range
-struct TScanRangeLocation {
-  1: required Types.TNetworkAddress server
-
-  // disk volume identifier of a particular scan range at 'server';
-  // -1 indicates an unknown volume id;
-  // only set for TScanRange.hdfs_file_split
-  2: optional i32 volume_id = -1
-  3: optional i64 backend_id
-}
-
-// A single scan range plus the hosts that serve it
-struct TScanRangeLocations {
-  1: required PlanNodes.TScanRange scan_range
-  // non-empty list
-  2: list<TScanRangeLocation> locations
-}

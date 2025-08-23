@@ -174,6 +174,9 @@ public:
     // acquire runtime filter from cache
     void acquire_runtime_filters();
 
+    void set_force_compute_nodes_only(bool value) { _force_compute_nodes_only = value; }
+    bool is_force_compute_nodes_only() const { return _force_compute_nodes_only; }
+
 private:
     void _close_stream_load_contexts();
 
@@ -235,6 +238,8 @@ private:
     RuntimeProfile::Counter* _jit_timer = nullptr;
 
     bool _report_when_finish{};
+
+    bool _force_compute_nodes_only = false;
 };
 
 class FragmentContextManager {

@@ -248,7 +248,7 @@ struct TQueryExecRequest {
 
   // A map from scan node ids to a list of scan range locations.
   // The node ids refer to scan nodes in fragments[].plan_tree
-  4: optional map<Types.TPlanNodeId, list<Planner.TScanRangeLocations>>
+  4: optional map<Types.TPlanNodeId, list<PlanNodes.TScanRangeLocations>>
       per_node_scan_ranges
 
   // Metadata of the query result set (only for select)

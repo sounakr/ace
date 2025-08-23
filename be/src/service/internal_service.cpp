@@ -147,6 +147,17 @@ void PInternalServiceImplBase<T>::_transmit_chunk(google::protobuf::RpcControlle
     google::protobuf::Closure* wrapped_done = new WrapClosure(done, response);
 
     auto begin_ts = MonotonicNanos();
+    
+    LOG(WARNING) << "[DELEGATE_SERVICE_RECEIVE] BE received transmit_chunk request:"
+                 << " finst_id=" << print_id(request->finst_id())
+                 << " node_id=" << request->node_id()
+                 << " sender_id=" << request->sender_id()
+                 << " sequence=" << request->sequence()
+                 << " eos=" << request->eos()
+                 << " chunks=" << request->chunks_size()
+                 << " be_number=" << request->be_number()
+                 << " thread_id=" << std::this_thread::get_id();
+    
     std::string transmit_info = "";
     auto gen_transmit_info = [&transmit_info, &request]() {
         transmit_info = "transmit data: " + std::to_string((uint64_t)(request)) +
@@ -445,6 +456,18 @@ Status PInternalServiceImplBase<T>::_exec_plan_fragment(brpc::Controller* cntl,
     }
 
     bool is_pipeline = t_request.__isset.is_pipeline && t_request.is_pipeline;
+    
+    // Track fragment RPC reception at BE/CN
+    
+    // Check if fragment contains DelegateScanNode by examining node types
+    if (t_request.fragment.__isset.plan && t_request.fragment.plan.nodes.size() > 0) {
+        for (const auto& node : t_request.fragment.plan.nodes) {
+            if (node.node_type == TPlanNodeType::DELEGATE_SCAN_NODE) {
+                break;
+            }
+        }
+    }
+    
     VLOG(1) << "exec plan fragment, fragment_instance_id=" << print_id(t_request.params.fragment_instance_id)
             << ", coord=" << t_request.coord << ", backend=" << t_request.backend_num << ", is_pipeline=" << is_pipeline
             << ", chunk_size=" << t_request.query_options.batch_size;
@@ -523,6 +546,9 @@ void PInternalServiceImplBase<T>::_cancel_plan_fragment(google::protobuf::RpcCon
     auto reason_string =
             request->has_cancel_reason() ? cancel_reason_to_string(request->cancel_reason()) : "UnknownReason";
     bool cancel_query_ctx = tid.hi == 0 && tid.lo == 0;
+    
+    // DEBUG: Log detailed delegation cancellation information
+    
     if (cancel_query_ctx) {
         DCHECK(request->has_query_id());
         LOG(INFO) << "cancel query ctx, query_id=" << print_id(request->query_id()) << ", reason: " << reason_string;
@@ -1289,6 +1315,107 @@ void PInternalServiceImplBase<T>::update_transaction_state(google::protobuf::Rpc
                                                            google::protobuf::Closure* done) {
     ClosureGuard closure_guard(done);
     _exec_env->batch_write_mgr()->update_transaction_state(request, response);
+}
+
+template <typename T>
+void PInternalServiceImplBase<T>::delegate_scan(google::protobuf::RpcController* cntl_base,
+                                               const PDelegateScanRequest* request,
+                                               PDelegateScanResult* response,
+                                               google::protobuf::Closure* done) {
+    auto task = [=]() { this->_delegate_scan(cntl_base, request, response, done); };
+    if (!_exec_env->query_rpc_pool()->try_offer(std::move(task))) {
+        ClosureGuard closure_guard(done);
+        Status::ServiceUnavailable("submit delegate_scan task failed").to_protobuf(response->mutable_status());
+    }
+}
+
+template <typename T>
+void PInternalServiceImplBase<T>::_delegate_scan(google::protobuf::RpcController* cntl_base,
+                                                const PDelegateScanRequest* request,
+                                                PDelegateScanResult* response,
+                                                google::protobuf::Closure* done) {
+    ClosureGuard closure_guard(done);
+    auto* cntl = static_cast<brpc::Controller*>(cntl_base);
+    
+    if (process_exit_in_progress()) {
+        cntl->SetFailed(brpc::EINTERNAL, "BE is shutting down");
+        LOG(WARNING) << "reject delegate scan request because of exit";
+        return;
+    }
+
+    auto begin_ts = MonotonicNanos();
+    std::string scan_info = fmt::format("delegate scan: fragment_instance_id={} node_id={} request_seq={}",
+                                       print_id(request->fragment_instance_id()),
+                                       request->delegate_node_id(),
+                                       request->request_seq());
+    VLOG_ROW << scan_info << " begin";
+
+    Status st;
+    DeferOp defer([&]() {
+        if (!st.ok()) {
+            LOG(WARNING) << "failed to " << scan_info << ": " << st.to_string();
+        }
+        st.to_protobuf(response->mutable_status());
+        VLOG_ROW << scan_info << " cost time = " << MonotonicNanos() - begin_ts;
+    });
+
+    // Set default response values
+    response->set_eos(true);
+    response->set_request_seq(request->request_seq());
+    response->set_num_rows(0);
+    response->set_uncompressed_size(0);
+    response->set_num_chunks(0);
+
+    // Validate request parameters
+    if (!request->has_fragment_instance_id()) {
+        st = Status::InvalidArgument("fragment_instance_id is required");
+        return;
+    }
+
+    if (!request->has_delegate_node_id()) {
+        st = Status::InvalidArgument("delegate_node_id is required");
+        return;
+    }
+
+    // Process the delegated OlapScanNode execution
+    if (!request->has_olap_scan_node_serialized()) {
+        st = Status::InvalidArgument("olap_scan_node_serialized is required for delegation");
+        return;
+    }
+
+    // Deserialize the OlapScanNode
+    TOlapScanNode olap_scan_node;
+    const uint8_t* buf = reinterpret_cast<const uint8_t*>(request->olap_scan_node_serialized().data());
+    uint32_t len = request->olap_scan_node_serialized().size();
+    Status deserialize_st = deserialize_thrift_msg(buf, &len, TProtocolType::BINARY, &olap_scan_node);
+    if (!deserialize_st.ok()) {
+        st = Status::InternalError("Failed to deserialize OlapScanNode: " + deserialize_st.to_string());
+        LOG(ERROR) << "[DELEGATE_SCAN] Failed to deserialize OlapScanNode: " << deserialize_st.to_string();
+        return;
+    }
+    
+    LOG(INFO) << "[DELEGATE_SCAN] Deserialized OlapScanNode on BE"
+              << " - tuple_id=" << olap_scan_node.tuple_id
+              << " fragment_instance_id=" << print_id(request->fragment_instance_id());
+    // TODO: Reuse fragment execution infrastructure to execute the OlapScanNode
+    // This should follow the pattern of:
+    // 1. Create TPlanNode from TOlapScanNode
+    // 2. Create RuntimeState or reuse existing fragment context
+    // 3. Create OlapScanNode instance and execute it
+    // 4. Collect chunks and serialize them in response
+    // 5. Handle streaming/pagination for large results
+    
+    // For now, acknowledge successful deserialization - next step is actual execution
+    response->set_num_rows(0);  // Will be actual row count from scan execution
+    response->set_num_chunks(0);  // Will be actual chunk count from scan execution
+    response->set_uncompressed_size(0);  // Will be actual data size from scan execution
+    
+    LOG(INFO) << "[DELEGATE_SCAN] Successfully deserialized and ready to execute OlapScanNode"
+              << " - fragment_instance_id=" << print_id(request->fragment_instance_id())
+              << " node_id=" << request->delegate_node_id()
+              << " tuple_id=" << olap_scan_node.tuple_id;
+
+    st = Status::OK();
 }
 
 template class PInternalServiceImplBase<PInternalService>;

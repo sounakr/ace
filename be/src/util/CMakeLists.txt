@@ -107,6 +107,7 @@ set(UTIL_FILES
   bthreads/future_impl.cpp
   hash_util.cpp
   internal_service_recoverable_stub.cpp
+  fragment_rpc_client.cpp
 )
 
 add_library(Util STATIC

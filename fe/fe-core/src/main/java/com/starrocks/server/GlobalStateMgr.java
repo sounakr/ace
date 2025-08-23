@@ -517,6 +517,8 @@ public class GlobalStateMgr {
 
     private final ClusterSnapshotMgr clusterSnapshotMgr;
 
+    private CacheDirectoryMgr cacheDirectoryMgr;
+
     public NodeMgr getNodeMgr() {
         return nodeMgr;
     }
@@ -821,6 +823,8 @@ public class GlobalStateMgr {
                         "query-deploy", true);
 
         this.warehouseIdleChecker = new WarehouseIdleChecker();
+
+        cacheDirectoryMgr = new CacheDirectoryMgr();
     }
 
     public static void destroyCheckpoint() {
@@ -2709,5 +2713,9 @@ public class GlobalStateMgr {
     public void shutdown() {
         // in a single thread.
         connectorMgr.shutdown();
+    }
+
+    public CacheDirectoryMgr getCacheDirectoryMgr() {
+        return cacheDirectoryMgr;
     }
 }

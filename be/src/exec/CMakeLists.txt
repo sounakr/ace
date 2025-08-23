@@ -173,11 +173,13 @@ set(EXEC_FILES
     sorting/sort_column.cpp
     sorting/sort_permute.cpp
     connector_scan_node.cpp
+    delegate_scan_node.cpp
     pipeline/capture_version_operator.cpp
     pipeline/exchange/exchange_merge_sort_source_operator.cpp
     pipeline/exchange/exchange_parallel_merge_source_operator.cpp
     pipeline/exchange/exchange_sink_operator.cpp
     pipeline/exchange/exchange_source_operator.cpp
+    pipeline/exchange/delegate_exchange_source_operator.cpp
     pipeline/exchange/local_exchange.cpp
     pipeline/exchange/local_exchange_sink_operator.cpp
     pipeline/exchange/local_exchange_source_operator.cpp
@@ -204,6 +206,9 @@ set(EXEC_FILES
     pipeline/scan/olap_scan_operator.cpp
     pipeline/scan/olap_scan_prepare_operator.cpp
     pipeline/scan/olap_scan_context.cpp
+    pipeline/scan/delegate_scan_operator.cpp
+    pipeline/scan/delegate_scan_context.cpp
+    pipeline/scan/delegate_chunk_source.cpp
     pipeline/scan/connector_scan_operator.cpp
     stream/scan/stream_scan_operator.cpp
     pipeline/scan/meta_chunk_source.cpp

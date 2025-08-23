@@ -23,10 +23,14 @@ import com.starrocks.sql.optimizer.operator.logical.LogicalDeltaLakeScanOperator
 
 public class PhysicalDeltaLakeScanOperator extends PhysicalScanOperator {
     private ScanOperatorPredicates predicates;
+    
+    // BE delegation flag (transferred from logical operator)
+    private boolean beDelegationEnabled = false;
 
     public PhysicalDeltaLakeScanOperator(LogicalDeltaLakeScanOperator scanOperator) {
         super(OperatorType.PHYSICAL_DELTALAKE_SCAN, scanOperator);
         this.predicates = scanOperator.getScanOperatorPredicates();
+        this.beDelegationEnabled = scanOperator.isBeDelegationEnabled();
     }
 
     @Override
@@ -47,6 +51,15 @@ public class PhysicalDeltaLakeScanOperator extends PhysicalScanOperator {
     @Override
     public <R, C> R accept(OptExpressionVisitor<R, C> visitor, OptExpression optExpression, C context) {
         return visitor.visitPhysicalDeltaLakeScan(optExpression, context);
+    }
+
+    // BE delegation methods
+    public boolean isBeDelegationEnabled() {
+        return beDelegationEnabled;
+    }
+
+    public void setBeDelegationEnabled(boolean beDelegationEnabled) {
+        this.beDelegationEnabled = beDelegationEnabled;
     }
 
 }

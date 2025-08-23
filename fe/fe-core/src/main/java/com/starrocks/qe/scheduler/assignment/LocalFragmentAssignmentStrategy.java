@@ -52,9 +52,7 @@ public class LocalFragmentAssignmentStrategy implements FragmentAssignmentStrate
     private final WorkerProvider workerProvider;
     private final boolean usePipeline;
     private final boolean isLoadType;
-
     private final Set<Integer> replicatedScanIds = Sets.newHashSet();
-
     private final boolean useIncrementalScanRanges;
 
     public LocalFragmentAssignmentStrategy(ConnectContext connectContext, WorkerProvider workerProvider,
@@ -70,6 +68,36 @@ public class LocalFragmentAssignmentStrategy implements FragmentAssignmentStrate
 
     @Override
     public void assignFragmentToWorker(ExecutionFragment execFragment) throws UserException {
+        
+        // Check if this fragment contains DelegateScanNode
+        boolean hasDelegateScan = execFragment.getPlanFragment().collectNodes().stream()
+                .anyMatch(node -> node instanceof com.starrocks.planner.DelegateScanNode);
+        
+        // Check if FORCE_CN_ONLY is enabled
+        boolean forceCnOnly = connectContext != null && 
+                connectContext.getSessionVariable().getComputationFragmentSchedulingPolicy() == 
+                com.starrocks.qe.SessionVariableConstants.ComputationFragmentSchedulingPolicy.FORCE_CN_ONLY;
+        
+        LOG.warn("[FORCE_CN_CHECK] Fragment " + execFragment.getFragmentId() + 
+                " assignment starting:" +
+                "\n  - Contains DelegateScanNode: " + hasDelegateScan +
+                "\n  - FORCE_CN_ONLY enabled: " + forceCnOnly +
+                "\n  - ScanNodes count: " + execFragment.getScanNodes().size() +
+                "\n  - Worker provider type: " + workerProvider.getClass().getSimpleName());
+        
+        if (hasDelegateScan) {
+            // Debug: Check what type of scan nodes are in this fragment
+            for (ScanNode scanNode : execFragment.getScanNodes()) {
+                LOG.warn("[DELEGATE_SCAN_INSTANCE_INVESTIGATION] Fragment " + execFragment.getFragmentId() + 
+                        " has ScanNode type: " + scanNode.getClass().getSimpleName() + " id=" + scanNode.getId());
+            }
+        }
+
+        if (connectContext != null) {
+            connectContext.setCurrentFragment(execFragment.getPlanFragment());
+        }
+
+        // Original implementation for non-delegated case
         for (ScanNode scanNode : execFragment.getScanNodes()) {
             assignScanRangesToWorker(execFragment, scanNode);
         }
@@ -84,9 +112,30 @@ public class LocalFragmentAssignmentStrategy implements FragmentAssignmentStrate
             FragmentInstance instance = new FragmentInstance(worker, execFragment);
             execFragment.addInstance(instance);
         }
+        
+        // Log final fragment assignment for DelegateScanNode
+        if (hasDelegateScan) {
+            LOG.warn("[DELEGATE_SCAN_INSTANCE_INVESTIGATION] Fragment " + execFragment.getFragmentId() + 
+                    " final assignment: " + execFragment.getInstances().size() + " instances created");
+            for (FragmentInstance instance : execFragment.getInstances()) {
+                ComputeNode worker = instance.getWorker();
+                boolean isCN = worker.getId() >= 1000000;  // CN IDs typically > 1M
+                LOG.warn("[DELEGATE_SCAN_INSTANCE_INVESTIGATION] Instance " + instance.getInstanceId() + 
+                        " -> Worker ID=" + worker.getId() + " Host=" + worker.getHost() + 
+                        " Port=" + worker.getBePort() + " Type=" + (isCN ? "CN" : "BE"));
+            }
+        }
     }
 
     private void assignScanRangesToWorker(ExecutionFragment execFragment, ScanNode scanNode) throws UserException {
+
+        // CRITICAL FIX: Check if FORCE_CN_ONLY is enabled globally
+        boolean forceCnOnly = connectContext != null && 
+                connectContext.getSessionVariable().getComputationFragmentSchedulingPolicy() == 
+                com.starrocks.qe.SessionVariableConstants.ComputationFragmentSchedulingPolicy.FORCE_CN_ONLY;
+        
+        // forceCnOnly check removed - no longer needed after logging cleanup
+
         BackendSelector backendSelector = BackendSelectorFactory.create(
                 scanNode, isLoadType, execFragment, workerProvider, connectContext, replicatedScanIds, useIncrementalScanRanges);
 

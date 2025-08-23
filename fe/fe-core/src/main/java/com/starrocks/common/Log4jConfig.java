@@ -316,17 +316,17 @@ public class Log4jConfig extends XmlConfiguration {
         } else {
             // fallback to plaintext logging
             properties.put("syslog_default_layout",
-                    "<PatternLayout charset=\"UTF-8\" pattern=\"%replace{%d{yyyy-MM-dd HH:mm:ss.SSSXXX} %p (%t|%tid) [%C{1}.%M():%L] %m%n}{(?i)starrocks}{akashxdb} %throwable{0}\"/>");
+                    "<PatternLayout charset=\"UTF-8\" pattern=\"%d{yyyy-MM-dd HH:mm:ss.SSSXXX} %p (%t|%tid) [%C{1}.%M():%L] %m%n\"/>");
             properties.put("syslog_warning_layout",
-                    "<PatternLayout charset=\"UTF-8\" pattern=\"%replace{%d{yyyy-MM-dd HH:mm:ss.SSSXXX} %p (%t|%tid) [%C{1}.%M():%L] %m%n %ex}{(?i)starrocks}{akashxdb} %ex{0}\"/>");
+                    "<PatternLayout charset=\"UTF-8\" pattern=\"%d{yyyy-MM-dd HH:mm:ss.SSSXXX} %p (%t|%tid) [%C{1}.%M():%L] %m%n %ex\"/>");
             properties.put("syslog_audit_layout",
-                    "<PatternLayout charset=\"UTF-8\" pattern=\"%replace{%d{yyyy-MM-dd HH:mm:ss.SSSXXX} [%c{1.}] %m%n}{(?i)starrocks}{akashxdb}\"/>");
+                    "<PatternLayout charset=\"UTF-8\" pattern=\"%d{yyyy-MM-dd HH:mm:ss.SSSXXX} [%c{1}] %m%n\"/>");
             properties.put("syslog_dump_layout",
-                    "<PatternLayout charset=\"UTF-8\" pattern=\"%replace{%d{yyyy-MM-dd HH:mm:ss.SSSXXX} [%c{1.}] %m%n}{(?i)starrocks}{akashxdb}\"/>");
+                    "<PatternLayout charset=\"UTF-8\" pattern=\"%d{yyyy-MM-dd HH:mm:ss.SSSXXX} [%c{1}] %m%n\"/>");
             properties.put("syslog_bigquery_layout",
-                    "<PatternLayout charset=\"UTF-8\" pattern=\"%replace{%d{yyyy-MM-dd HH:mm:ss.SSSXXX} [%c{1.}] %m%n}{(?i)starrocks}{akashxdb}\"/>");
+                    "<PatternLayout charset=\"UTF-8\" pattern=\"%d{yyyy-MM-dd HH:mm:ss.SSSXXX} [%c{1}] %m%n\"/>");
             properties.put("syslog_profile_layout",
-                    "<PatternLayout charset=\"UTF-8\" pattern=\"%replace{%d{yyyy-MM-dd HH:mm:ss.SSSXXX} [%c{1.}] %m%n}{(?i)starrocks}{akashxdb}\"/>");
+                    "<PatternLayout charset=\"UTF-8\" pattern=\"%d{yyyy-MM-dd HH:mm:ss.SSSXXX} [%c{1}] %m%n\"/>");
         }
 
         String xmlConfTemplate = generateXmlConfTemplate();
@@ -338,7 +338,7 @@ public class Log4jConfig extends XmlConfiguration {
         String xmlConfTemplate = generateActiveLog4jXmlConfig();
         if (!FeConstants.runningUnitTest && !FeConstants.isReplayFromQueryDump) {
             System.out.println("=====");
-            // System.out.println(xmlConfTemplate);
+            System.out.println(xmlConfTemplate);
             System.out.println("=====");
         }
 
@@ -413,8 +413,6 @@ public class Log4jConfig extends XmlConfiguration {
     }
 
     public static synchronized void initLogging() throws IOException {
-        // System.setProperty("log4j2.patternLayout.alwaysWriteExceptions", "false");
-
         sysLogLevel = Config.sys_log_level;
         verboseModules = Config.sys_log_verbose_modules;
         auditModules = Config.audit_log_modules;

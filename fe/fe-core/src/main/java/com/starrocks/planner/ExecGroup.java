@@ -81,6 +81,16 @@ public class ExecGroup {
         }
     }
 
+    /**
+     * Replace an existing plan node with a new one within this exec group.
+     * If the old node id does not exist, this method is a no-op.
+     */
+    public void replace(PlanNode oldNode, PlanNode newNode) {
+        if (nodeIds.remove(oldNode.getId().asInt())) {
+            nodeIds.add(newNode.getId().asInt());
+        }
+    }
+
     public boolean contains(PlanNode node) {
         return nodeIds.contains(node.getId().asInt());
     }

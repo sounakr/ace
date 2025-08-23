@@ -103,4 +103,15 @@ public class VectorSearchOptions {
                 "Predicate Range: " + predicateRange +
                 "\n";
     }
+
+    public void copyFrom(VectorSearchOptions other) {
+        this.enableUseANN = other.enableUseANN;
+        this.useIVFPQ = other.useIVFPQ;
+        this.distanceColumnName = other.distanceColumnName;
+        this.distanceSlotId = other.distanceSlotId;
+        this.limitK = other.limitK;
+        this.resultOrder = other.resultOrder;
+        this.predicateRange = other.predicateRange;
+        this.queryVector = new ArrayList<>(other.queryVector);
+    }
 }

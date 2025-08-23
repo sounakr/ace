@@ -53,6 +53,7 @@ namespace starrocks {
 OlapScanNode::OlapScanNode(ObjectPool* pool, const TPlanNode& tnode, const DescriptorTbl& descs)
         : ScanNode(pool, tnode, descs), _olap_scan_node(tnode.olap_scan_node), _status(Status::OK()) {
     _name = "olap_scan";
+    
 }
 
 Status OlapScanNode::init(const TPlanNode& tnode, RuntimeState* state) {
@@ -124,6 +125,13 @@ Status OlapScanNode::init(const TPlanNode& tnode, RuntimeState* state) {
 }
 
 Status OlapScanNode::prepare(RuntimeState* state) {
+    LOG(WARNING) << "[OLAP_SCAN_NODE_LIFECYCLE] OlapScanNode::prepare starting:"
+                 << " fragment_instance_id=" << print_id(state->fragment_instance_id())
+                 << " query_id=" << print_id(state->query_id())
+                 << " node_id=" << id()
+                 << " is_pipeline=" << (state->enable_pipeline_engine() ? "TRUE" : "FALSE")
+                 << " thread_id=" << std::this_thread::get_id();
+    
     RETURN_IF_ERROR(ScanNode::prepare(state));
 
     _tablet_counter = ADD_COUNTER(runtime_profile(), "TabletCount ", TUnit::UNIT);
@@ -147,6 +155,8 @@ Status OlapScanNode::prepare(RuntimeState* state) {
 
 Status OlapScanNode::open(RuntimeState* state) {
     SCOPED_TIMER(_runtime_profile->total_time_counter());
+    
+    
     RETURN_IF_CANCELLED(state);
     DictOptimizeParser::disable_open_rewrite(&_conjunct_ctxs);
     RETURN_IF_ERROR(ExecNode::open(state));
@@ -164,6 +174,16 @@ Status OlapScanNode::open(RuntimeState* state) {
 // Current get_next the chunk is nullptr when eos==true
 // TODO: return the last chunk with eos=true, reduce one function call?
 Status OlapScanNode::get_next(RuntimeState* state, ChunkPtr* chunk, bool* eos) {
+    LOG(WARNING) << "[OLAP_SCAN_NODE_LIFECYCLE] OlapScanNode::get_next called:"
+                 << " fragment_instance_id=" << print_id(state->fragment_instance_id())
+                 << " query_id=" << print_id(state->query_id())
+                 << " node_id=" << id()
+                 << " is_pipeline=" << (state->enable_pipeline_engine() ? "TRUE" : "FALSE")
+                 << " scan_ranges=" << _scan_ranges.size();
+    
+    if (state->enable_pipeline_engine()) {
+    }
+    
     RETURN_IF_ERROR(exec_debug_action(TExecNodePhase::GETNEXT));
     SCOPED_TIMER(_runtime_profile->total_time_counter());
 

@@ -35,6 +35,7 @@ import com.starrocks.sql.optimizer.operator.scalar.ScalarOperator;
 import com.starrocks.sql.plan.HDFSScanNodePredicates;
 import com.starrocks.thrift.TExplainLevel;
 import com.starrocks.thrift.THdfsScanNode;
+import com.starrocks.thrift.THdfsScanRange;
 import com.starrocks.thrift.TPlanNode;
 import com.starrocks.thrift.TPlanNodeType;
 import com.starrocks.thrift.TScanRangeLocations;
@@ -44,7 +45,15 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Collectors;
+import java.util.ArrayList;
+import com.google.common.collect.Maps;
+import com.google.common.collect.Lists;
+import com.starrocks.thrift.TNetworkAddress;
+import com.starrocks.system.Backend;
+import com.starrocks.system.SystemInfoService;
 
 public class DeltaLakeScanNode extends ScanNode {
     private static final Logger LOG = LogManager.getLogger(DeltaLakeScanNode.class);
@@ -53,6 +62,14 @@ public class DeltaLakeScanNode extends ScanNode {
     private CloudConfiguration cloudConfiguration = null;
     private DeltaConnectorScanRangeSource scanRangeSource = null;
     private int selectedPartitionCount = -1;
+    
+    // BE delegation fields (same pattern as OlapScanNode)
+    private boolean beDelegationEnabled = false;
+    private Map<String, TNetworkAddress> fileToOwnerBeMapping = Maps.newHashMap();
+    private String delegationExplainInfo = null;
+    
+    // Cache for scan ranges to avoid consuming the source multiple times
+    private List<TScanRangeLocations> cachedScanRanges = null;
 
     public DeltaLakeScanNode(PlanNodeId id, TupleDescriptor desc, String planNodeName) {
         super(id, desc, planNodeName);
@@ -91,10 +108,63 @@ public class DeltaLakeScanNode extends ScanNode {
 
     @Override
     public List<TScanRangeLocations> getScanRangeLocations(long maxScanRangeLength) {
-        if (maxScanRangeLength == 0) {
-            return scanRangeSource.getAllOutputs();
+        
+        // If we have cached scan ranges, return them (avoiding consuming the source multiple times)
+        if (cachedScanRanges != null) {
+            
+            // Log first few cached scan ranges for debugging
+            for (int i = 0; i < Math.min(3, cachedScanRanges.size()); i++) {
+                TScanRangeLocations loc = cachedScanRanges.get(i);
+                if (loc.getScan_range().isSetHdfs_scan_range()) {
+                    THdfsScanRange hdfs = loc.getScan_range().getHdfs_scan_range();
+                }
+            }
+            
+            return new ArrayList<>(cachedScanRanges);  // Return a copy
         }
-        return scanRangeSource.getOutputs((int) maxScanRangeLength);
+        
+        // First time - get from source and cache
+        
+        List<TScanRangeLocations> result;
+        if (maxScanRangeLength == 0) {
+            result = scanRangeSource.getAllOutputs();
+        } else {
+            result = scanRangeSource.getOutputs((int) maxScanRangeLength);
+        }
+        
+        // Cache the results
+        cachedScanRanges = new ArrayList<>(result);
+        
+        // Log first few scan ranges retrieved
+        for (int i = 0; i < Math.min(3, result.size()); i++) {
+            TScanRangeLocations loc = result.get(i);
+            if (loc.getScan_range().isSetHdfs_scan_range()) {
+                THdfsScanRange hdfs = loc.getScan_range().getHdfs_scan_range();
+            }
+        }
+        
+        // CRITICAL FIX: Build file-to-BE mapping here if BE delegation is enabled
+        // This ensures the mapping is built when we actually have scan ranges available
+        if (beDelegationEnabled && fileToOwnerBeMapping.isEmpty() && !cachedScanRanges.isEmpty()) {
+            buildFileToOwnerBeMappingInternal();
+        }
+        
+        return result;
+    }
+
+    /**
+     * Get scan ranges specifically for delegation setup.
+     * This method safely retrieves and caches scan ranges for building file-to-BE mappings.
+     */
+    private List<TScanRangeLocations> getScanRangeLocationsForDelegation() {
+        
+        // If already cached, return immediately
+        if (cachedScanRanges != null) {
+            return cachedScanRanges;
+        }
+        
+        // Otherwise, retrieve them normally (this will cache them)
+        return getScanRangeLocations(500); // Use default maxScanRangeLength
     }
 
     @Override
@@ -104,6 +174,10 @@ public class DeltaLakeScanNode extends ScanNode {
 
     public void setupScanRangeSource(ScalarOperator predicate, List<String> fieldNames, boolean enableIncrementalScanRanges)
             throws UserException {
+        
+        // Clear cache when setting up new scan range source
+        cachedScanRanges = null;
+        
         SnapshotImpl snapshot = (SnapshotImpl) deltaLakeTable.getDeltaSnapshot();
         DeltaUtils.checkProtocolAndMetadata(snapshot.getProtocol(), snapshot.getMetadata());
         Engine engine = deltaLakeTable.getDeltaEngine();
@@ -190,8 +264,130 @@ public class DeltaLakeScanNode extends ScanNode {
         return output.toString();
     }
 
+    // BE delegation methods (same pattern as OlapScanNode)
+    public boolean isBeDelegationEnabled() {
+        return beDelegationEnabled;
+    }
+
+    public void setBeDelegationEnabled(boolean beDelegationEnabled) {
+        this.beDelegationEnabled = beDelegationEnabled;
+    }
+
+    public Map<String, TNetworkAddress> getFileToOwnerBeMapping() {
+        return fileToOwnerBeMapping;
+    }
+
+    public void setFileToOwnerBeMapping(Map<String, TNetworkAddress> fileToOwnerBeMapping) {
+        this.fileToOwnerBeMapping = fileToOwnerBeMapping;
+    }
+
+    /**
+     * Builds the file-to-owner BE mapping based on scan range locations.
+     * This identifies which BE should process each DeltaLake file based on load balancing.
+     */
+    public void buildFileToOwnerBeMapping() {
+        if (!beDelegationEnabled) {
+            return;
+        }
+
+        fileToOwnerBeMapping.clear();
+
+        // Get available backends from the cluster
+        SystemInfoService systemInfoService = GlobalStateMgr.getCurrentState().getNodeMgr().getClusterInfo();
+        List<Backend> availableBackends = new ArrayList<>();
+        
+        // Get all alive backends that can be used for delegation
+        for (Backend backend : systemInfoService.getIdToBackend().values()) {
+            if (backend.isAlive() && !backend.isDecommissioned()) {
+                availableBackends.add(backend);
+            }
+        }
+        
+        if (availableBackends.isEmpty()) {
+            LOG.warn("No available backends for DeltaLake delegation!");
+            return;
+        }
+        
+        LOG.info("Found {} available backends for DeltaLake delegation", availableBackends.size());
+
+        // CRITICAL FIX for delegation: When called from PlanFragmentBuilder for delegation setup,
+        // we MUST build the mapping immediately, not defer it. The DelegateScanNode constructor
+        // needs the mapping to be available right after this call.
+        if (scanRangeSource == null) {
+            return;
+        }
+        
+        
+        // Force retrieval and caching of scan ranges so we can build the mapping immediately
+        try {
+            // This will populate cachedScanRanges if not already done
+            List<TScanRangeLocations> scanRanges = getScanRangeLocationsForDelegation();
+            if (scanRanges != null && !scanRanges.isEmpty()) {
+                buildFileToOwnerBeMappingInternal();
+            } else {
+            }
+        } catch (Exception e) {
+        }
+    }
+    
+    /**
+     * Internal method to build file-to-BE mapping using cached scan ranges.
+     * This avoids consuming the scan range source multiple times.
+     */
+    private void buildFileToOwnerBeMappingInternal() {
+        if (!beDelegationEnabled || cachedScanRanges == null || cachedScanRanges.isEmpty()) {
+            return;
+        }
+
+        fileToOwnerBeMapping.clear();
+
+        // Get available backends from the cluster
+        SystemInfoService systemInfoService = GlobalStateMgr.getCurrentState().getNodeMgr().getClusterInfo();
+        List<Backend> availableBackends = new ArrayList<>();
+        
+        // Get all alive backends that can be used for delegation
+        for (Backend backend : systemInfoService.getIdToBackend().values()) {
+            if (backend.isAlive() && !backend.isDecommissioned()) {
+                availableBackends.add(backend);
+            }
+        }
+        
+        if (availableBackends.isEmpty()) {
+            LOG.warn("No available backends for DeltaLake delegation!");
+            return;
+        }
+        
+
+        // Use cached scan ranges instead of consuming the source
+        List<TScanRangeLocations> scanRanges = cachedScanRanges;
+        int beIndex = 0;
+        
+        
+        for (TScanRangeLocations scanRangeLocation : scanRanges) {
+            if (scanRangeLocation.scan_range.hdfs_scan_range != null) {
+                String filePath = scanRangeLocation.scan_range.hdfs_scan_range.full_path;
+                if (filePath == null || filePath.isEmpty()) {
+                    filePath = scanRangeLocation.scan_range.hdfs_scan_range.relative_path;
+                }
+                
+                // Skip if this file is already assigned
+                if (filePath != null && !fileToOwnerBeMapping.containsKey(filePath)) {
+                    // Round-robin assignment across available backends
+                    Backend selectedBackend = availableBackends.get(beIndex % availableBackends.size());
+                    TNetworkAddress beAddress = selectedBackend.getAddress();
+                    
+                    fileToOwnerBeMapping.put(filePath, beAddress);
+                    
+                    beIndex++;
+                }
+            }
+        }
+        
+    }
+
     @Override
     protected void toThrift(TPlanNode msg) {
+        
         msg.node_type = TPlanNodeType.HDFS_SCAN_NODE;
         THdfsScanNode tHdfsScanNode = new THdfsScanNode();
         tHdfsScanNode.setTuple_id(desc.getId().asInt());
@@ -206,6 +402,13 @@ public class DeltaLakeScanNode extends ScanNode {
         HdfsScanNode.setMinMaxConjunctsToThrift(tHdfsScanNode, this, this.getScanNodePredicates());
         HdfsScanNode.setPartitionConjunctsToThrift(tHdfsScanNode, this, this.getScanNodePredicates());
         HdfsScanNode.setDataCacheOptionsToThrift(tHdfsScanNode, dataCacheOptions);
+        
+        // Set BE delegation flag if enabled
+        if (beDelegationEnabled) {
+            tHdfsScanNode.setBe_delegation_enabled(true);
+        } else {
+        }
+        
     }
 
     @Override

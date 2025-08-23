@@ -445,6 +445,10 @@ public class SessionVariable implements Serializable, Writable, Cloneable {
             "enable_read_iceberg_equality_delete_with_partition_evolution";
     public static final String ENABLE_DELTA_LAKE_COLUMN_STATISTICS = "enable_delta_lake_column_statistics";
 
+    public static final String ENABLE_DELTA_LAKE_DELEGATION = "enable_delta_lake_delegation";
+    public static final String DELTA_LAKE_DELEGATION_THRESHOLD_BYTES = "delta_lake_delegation_threshold_bytes";
+    public static final String DELTA_LAKE_FILE_ASSIGNMENT_STRATEGY = "delta_lake_file_assignment_strategy";
+
     public static final String ENABLE_QUERY_TRIGGER_ANALYZE = "enable_query_trigger_analyze";
 
     public static final String ENABLE_PAIMON_COLUMN_STATISTICS = "enable_paimon_column_statistics";
@@ -1693,6 +1697,34 @@ public class SessionVariable implements Serializable, Writable, Cloneable {
     @VarAttr(name = BACK_PRESSURE_THROTTLE_TIME_UPPER_BOUND)
     private long backPressureThrottleTimeUpperBound = 300;
 
+    @VariableMgr.VarAttr(name = "enable_be_scan_delegate", flag = VariableMgr.QUERY | VariableMgr.SESSION)
+    private boolean enableBeScanDelegate = false;
+
+    @VariableMgr.VarAttr(name = "delegate_threshold_rows", flag = VariableMgr.QUERY | VariableMgr.SESSION)
+    private long delegateThresholdRows = 10000000; // 10M rows by default
+
+    @VariableMgr.VarAttr(name = "scan_delegate_max_be_fanout", flag = VariableMgr.QUERY | VariableMgr.SESSION)
+    private int scanDelegateMaxBeFanout = 3;
+
+    // Removed enable_colocation_with_delegation - now using smart detection
+    // that only disables colocation when delegation is actually present in the plan
+
+    // Enable BE delegation mode where scan operations are delegated to BEs while other operators execute in CNs
+    private boolean enableBeDelegation = false;
+
+    public boolean isEnableBeDelegation() {
+        return enableBeDelegation;
+    }
+
+    public void setEnableBeDelegation(boolean enableBeDelegation) {
+        this.enableBeDelegation = enableBeDelegation;
+        if (enableBeDelegation) {
+            // When BE delegation is enabled, force CN only execution
+            this.computationFragmentSchedulingPolicy =
+                    SessionVariableConstants.ComputationFragmentSchedulingPolicy.FORCE_CN_ONLY.name();
+        }
+    }
+
     public int getCboPruneJsonSubfieldDepth() {
         return cboPruneJsonSubfieldDepth;
     }
@@ -1716,6 +1748,7 @@ public class SessionVariable implements Serializable, Writable, Cloneable {
     public boolean isCboPruneJsonSubfield() {
         return cboPruneJsonSubfield;
     }
+
 
     public void setCboPruneJsonSubfield(boolean cboPruneJsonSubfield) {
         this.cboPruneJsonSubfield = cboPruneJsonSubfield;
@@ -2309,6 +2342,15 @@ public class SessionVariable implements Serializable, Writable, Cloneable {
     @VarAttr(name = ENABLE_DELTA_LAKE_COLUMN_STATISTICS)
     private boolean enableDeltaLakeColumnStatistics = false;
 
+    @VarAttr(name = ENABLE_DELTA_LAKE_DELEGATION)
+    private boolean enableDeltaLakeDelegation = false;
+
+    @VarAttr(name = DELTA_LAKE_DELEGATION_THRESHOLD_BYTES)
+    private long deltaLakeDelegationThresholdBytes = 64L * 1024L * 1024L; // 64MB by default
+
+    @VarAttr(name = DELTA_LAKE_FILE_ASSIGNMENT_STRATEGY)
+    private String deltaLakeFileAssignmentStrategy = "ROUND_ROBIN";
+
     @VarAttr(name = ENABLE_QUERY_TRIGGER_ANALYZE)
     private boolean enableQueryTriggerAnalyze = true;
 
@@ -2444,6 +2486,30 @@ public class SessionVariable implements Serializable, Writable, Cloneable {
 
     public void setEnableDeltaLakeColumnStatistics(boolean enableDeltaLakeColumnStatistics) {
         this.enableDeltaLakeColumnStatistics = enableDeltaLakeColumnStatistics;
+    }
+
+    public boolean enableDeltaLakeDelegation() {
+        return enableDeltaLakeDelegation;
+    }
+
+    public void setEnableDeltaLakeDelegation(boolean enableDeltaLakeDelegation) {
+        this.enableDeltaLakeDelegation = enableDeltaLakeDelegation;
+    }
+
+    public long getDeltaLakeDelegationThresholdBytes() {
+        return deltaLakeDelegationThresholdBytes;
+    }
+
+    public void setDeltaLakeDelegationThresholdBytes(long deltaLakeDelegationThresholdBytes) {
+        this.deltaLakeDelegationThresholdBytes = deltaLakeDelegationThresholdBytes;
+    }
+
+    public String getDeltaLakeFileAssignmentStrategy() {
+        return deltaLakeFileAssignmentStrategy;
+    }
+
+    public void setDeltaLakeFileAssignmentStrategy(String deltaLakeFileAssignmentStrategy) {
+        this.deltaLakeFileAssignmentStrategy = deltaLakeFileAssignmentStrategy;
     }
 
     public void setEnableIcebergColumnStatistics(boolean enableIcebergColumnStatistics) {
@@ -4628,6 +4694,32 @@ public class SessionVariable implements Serializable, Writable, Cloneable {
 
     public void setBackPressureThrottleTimeUpperBound(long value) {
         this.backPressureThrottleTimeUpperBound = value;
+    }
+
+    public boolean isEnableBeScanDelegate() {
+        return enableBeScanDelegate;
+    }
+
+    public void setEnableBeScanDelegate(boolean enableBeScanDelegate) {
+        this.enableBeScanDelegate = enableBeScanDelegate;
+    }
+
+    public int getScanDelegateMaxBeFanout() {
+        return scanDelegateMaxBeFanout;
+    }
+
+    public void setScanDelegateMaxBeFanout(int scanDelegateMaxBeFanout) {
+        this.scanDelegateMaxBeFanout = scanDelegateMaxBeFanout;
+    }
+
+    // Removed enable_colocation_with_delegation getter/setter - using smart detection instead
+
+    public long getDelegateThresholdRows() {
+        return delegateThresholdRows;
+    }
+
+    public void setDelegateThresholdRows(long delegateThresholdRows) {
+        this.delegateThresholdRows = delegateThresholdRows;
     }
 
     // Serialize to thrift object

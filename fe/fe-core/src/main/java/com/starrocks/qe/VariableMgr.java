@@ -124,6 +124,7 @@ public class VariableMgr {
     public static final int INVISIBLE = 1 << 4;
     // Variables with this flag will not forward to leader when modified in session
     public static final int DISABLE_FORWARD_TO_LEADER = 1 << 5;
+    public static final int QUERY = 1;
 
     // Map variable name to variable context which have enough information to change variable value.
     // This map contains info of all session and global variables.

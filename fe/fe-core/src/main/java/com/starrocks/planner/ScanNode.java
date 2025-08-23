@@ -186,4 +186,8 @@ public abstract class ScanNode extends PlanNode {
                 this instanceof FileTableScanNode || this instanceof PaimonScanNode ||
                 this instanceof OdpsScanNode || this instanceof IcebergMetadataScanNode;
     }
+
+    public TupleDescriptor getDesc() {
+        return desc;
+    }
 }

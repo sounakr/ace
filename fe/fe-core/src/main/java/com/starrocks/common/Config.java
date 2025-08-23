@@ -37,6 +37,7 @@ package com.starrocks.common;
 import com.starrocks.StarRocksFE;
 import com.starrocks.catalog.LocalTablet;
 import com.starrocks.catalog.Replica;
+import com.starrocks.common.ConfigBase.ConfField;
 import com.starrocks.qe.scheduler.slot.QueryQueueOptions;
 import com.starrocks.statistic.sample.NDVEstimator;
 
@@ -3503,4 +3504,10 @@ public class Config extends ConfigBase {
      */
     @ConfField(mutable = true)
     public static long max_graceful_exit_time_second = 60;
+
+    /**
+     * Enabling BE Delegation.
+     */
+    @ConfField(mutable = true)
+    public static boolean enableBeDelegation = false;
 }

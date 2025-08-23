@@ -762,6 +762,12 @@ Status ConnectorChunkSource::_open_data_source(RuntimeState* state, bool* mem_al
     }
 
     _opened = true;
+    
+    LOG(WARNING) << "[DELEGATE_SCAN_RANGE] ConnectorChunkSource opened data source"
+                 << " node_id=" << _scan_op->get_plan_node_id()
+                 << " driver_seq=" << _scan_op->get_driver_sequence()
+                 << " limit=" << _limit
+                 << " chunk_size=" << state->chunk_size();
 
     return Status::OK();
 }
@@ -769,6 +775,11 @@ Status ConnectorChunkSource::_open_data_source(RuntimeState* state, bool* mem_al
 Status ConnectorChunkSource::_read_chunk(RuntimeState* state, ChunkPtr* chunk) {
     ConnectorScanOperator* scan_op = down_cast<ConnectorScanOperator*>(_scan_op);
     ConnectorScanOperatorAdaptiveProcessor& P = *(scan_op->adaptive_processor());
+
+    LOG(WARNING) << "[DELEGATE_SCAN_RANGE] ConnectorChunkSource::_read_chunk() called"
+                 << " node_id=" << _scan_op->get_plan_node_id()
+                 << " driver_seq=" << _scan_op->get_driver_sequence()
+                 << " _opened=" << _opened;
 
     DeferOp defer_op([&]() { P.last_chunk_souce_finish_timestamp = GetCurrentTimeMicros(); });
 
@@ -784,6 +795,8 @@ Status ConnectorChunkSource::_read_chunk(RuntimeState* state, ChunkPtr* chunk) {
         RETURN_IF_ERROR(_open_data_source(state, &mem_alloc_failed));
         if (mem_alloc_failed) {
             _mem_alloc_failed_count += 1;
+            LOG(WARNING) << "[DELEGATE_SCAN_RANGE] Memory allocation failed"
+                         << " node_id=" << _scan_op->get_plan_node_id();
             return Status::TimedOut("");
         }
         if (state->is_cancelled()) {
@@ -800,7 +813,15 @@ Status ConnectorChunkSource::_read_chunk(RuntimeState* state, ChunkPtr* chunk) {
             ChunkPtr tmp;
             _status = _data_source->get_next(state, &tmp);
             if (_status.ok()) {
-                if (tmp->num_rows() == 0) continue;
+                if (tmp->num_rows() == 0) {
+                    LOG(WARNING) << "[DELEGATE_SCAN_RANGE] Data source returned empty chunk"
+                                 << " node_id=" << _scan_op->get_plan_node_id();
+                    continue;
+                }
+                LOG(WARNING) << "[DELEGATE_SCAN_RANGE] Data source returned chunk"
+                             << " node_id=" << _scan_op->get_plan_node_id()
+                             << " rows=" << tmp->num_rows()
+                             << " bytes=" << tmp->memory_usage();
                 _ck_acc.push(tmp);
                 if (_ck_acc.has_output()) break;
             } else if (!_status.is_end_of_file()) {
@@ -809,9 +830,14 @@ Status ConnectorChunkSource::_read_chunk(RuntimeState* state, ChunkPtr* chunk) {
                     _status = Status::OK();
                     return t;
                 } else {
+                    LOG(WARNING) << "[DELEGATE_SCAN_RANGE] Data source error"
+                                 << " node_id=" << _scan_op->get_plan_node_id()
+                                 << " status=" << _status.to_string();
                     return _status;
                 }
             } else {
+                LOG(WARNING) << "[DELEGATE_SCAN_RANGE] Data source reached EOF"
+                             << " node_id=" << _scan_op->get_plan_node_id();
                 _ck_acc.finalize();
                 DCHECK(_status.is_end_of_file());
             }
@@ -834,9 +860,24 @@ Status ConnectorChunkSource::_read_chunk(RuntimeState* state, ChunkPtr* chunk) {
         _chunk_rows_read += (*chunk)->num_rows();
         _chunk_mem_bytes += (*chunk)->memory_usage();
         _chunk_buffer.update_limiter(chunk->get());
+        
+        LOG(WARNING) << "[DELEGATE_SCAN_RANGE] ConnectorChunkSource produced chunk"
+                     << " node_id=" << _scan_op->get_plan_node_id()
+                     << " driver_seq=" << _scan_op->get_driver_sequence()
+                     << " rows=" << (*chunk)->num_rows()
+                     << " bytes=" << (*chunk)->memory_usage()
+                     << " total_rows_read=" << _chunk_rows_read
+                     << " total_bytes_scanned=" << _scan_bytes;
+        
         return Status::OK();
     }
     _ck_acc.reset();
+
+    LOG(WARNING) << "[DELEGATE_SCAN_RANGE] ConnectorChunkSource reached EOF"
+                 << " node_id=" << _scan_op->get_plan_node_id()
+                 << " driver_seq=" << _scan_op->get_driver_sequence()
+                 << " total_rows_read=" << _chunk_rows_read
+                 << " total_bytes_scanned=" << _scan_bytes;
 
     // before returning eof, we can check if this chunk source generates splits.
     {

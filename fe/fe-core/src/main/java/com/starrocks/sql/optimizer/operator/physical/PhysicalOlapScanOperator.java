@@ -67,6 +67,8 @@ public class PhysicalOlapScanOperator extends PhysicalScanOperator {
 
     private long gtid = 0;
 
+    private boolean beDelegationEnabled = false;
+
     private PhysicalOlapScanOperator() {
         super(OperatorType.PHYSICAL_OLAP_SCAN);
     }
@@ -83,7 +85,8 @@ public class PhysicalOlapScanOperator extends PhysicalScanOperator {
                                     List<ScalarOperator> prunedPartitionPredicates,
                                     Projection projection,
                                     boolean usePkIndex,
-                                    VectorSearchOptions vectorSearchOptions) {
+                                    VectorSearchOptions vectorSearchOptions,
+                                    boolean beDelegationEnabled) {
         super(OperatorType.PHYSICAL_OLAP_SCAN, table, colRefToColumnMetaMap, limit, predicate, projection);
         this.distributionSpec = distributionDesc;
         this.selectedIndexId = selectedIndexId;
@@ -93,6 +96,7 @@ public class PhysicalOlapScanOperator extends PhysicalScanOperator {
         this.prunedPartitionPredicates = prunedPartitionPredicates;
         this.usePkIndex = usePkIndex;
         this.vectorSearchOptions = vectorSearchOptions;
+        this.beDelegationEnabled = beDelegationEnabled;
     }
 
     public PhysicalOlapScanOperator(LogicalOlapScanOperator scanOperator) {
@@ -106,6 +110,7 @@ public class PhysicalOlapScanOperator extends PhysicalScanOperator {
         this.prunedPartitionPredicates = scanOperator.getPrunedPartitionPredicates();
         this.usePkIndex = scanOperator.isUsePkIndex();
         this.vectorSearchOptions = scanOperator.getVectorSearchOptions();
+        this.beDelegationEnabled = scanOperator.isBeDelegationEnabled();
     }
 
     public VectorSearchOptions getVectorSearchOptions() {
@@ -219,6 +224,14 @@ public class PhysicalOlapScanOperator extends PhysicalScanOperator {
         return usePkIndex;
     }
 
+    public boolean isBeDelegationEnabled() {
+        return beDelegationEnabled;
+    }
+
+    public void setBeDelegationEnabled(boolean beDelegationEnabled) {
+        this.beDelegationEnabled = beDelegationEnabled;
+    }
+
     @Override
     public String toString() {
         return "PhysicalOlapScan" + " {" +
@@ -285,6 +298,7 @@ public class PhysicalOlapScanOperator extends PhysicalScanOperator {
 
     public static class Builder
             extends PhysicalScanOperator.Builder<PhysicalOlapScanOperator, PhysicalScanOperator.Builder> {
+        private boolean beDelegationEnabled = false;
         @Override
         protected PhysicalOlapScanOperator newInstance() {
             return new PhysicalOlapScanOperator();
@@ -308,6 +322,7 @@ public class PhysicalOlapScanOperator extends PhysicalScanOperator {
             builder.globalDicts = operator.globalDicts;
             builder.prunedPartitionPredicates = operator.prunedPartitionPredicates;
             builder.vectorSearchOptions = operator.vectorSearchOptions;
+            builder.beDelegationEnabled = operator.beDelegationEnabled;
             return this;
         }
 
@@ -323,6 +338,11 @@ public class PhysicalOlapScanOperator extends PhysicalScanOperator {
 
         public Builder setPrunedPartitionPredicates(List<ScalarOperator> prunedPartitionPredicates) {
             builder.prunedPartitionPredicates = prunedPartitionPredicates;
+            return this;
+        }
+
+        public Builder setBeDelegationEnabled(boolean beDelegationEnabled) {
+            builder.beDelegationEnabled = beDelegationEnabled;
             return this;
         }
     }

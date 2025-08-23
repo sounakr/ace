@@ -15,6 +15,8 @@
 #include "exec/pipeline/fragment_context.h"
 
 #include <memory>
+#include <chrono>
+#include <thread>
 
 #include "exec/data_sink.h"
 #include "exec/pipeline/group_execution/execution_group.h"
@@ -261,9 +263,27 @@ FragmentContext* FragmentContextManager::get_or_register(const TUniqueId& fragme
 Status FragmentContextManager::register_ctx(const TUniqueId& fragment_id, FragmentContextPtr fragment_ctx) {
     std::lock_guard<std::mutex> lock(_lock);
 
+    // DEBUG: Log every registration attempt
+    LOG(WARNING) << "[FRAGMENT_REGISTRATION_DEBUG] Attempting to register fragment: " 
+                 << "hi=" << fragment_id.hi << " lo=" << fragment_id.lo
+                 << " current_registered_count=" << _fragment_contexts.size();
+    
+    // DEBUG: Show all existing fragments
+    for (const auto& [existing_id, ctx] : _fragment_contexts) {
+        LOG(WARNING) << "[FRAGMENT_REGISTRATION_DEBUG] Existing fragment: "
+                     << "hi=" << existing_id.hi << " lo=" << existing_id.lo;
+    }
+
     if (_fragment_contexts.find(fragment_id) != _fragment_contexts.end()) {
         std::stringstream msg;
         msg << "Fragment " << fragment_id << " has been registered";
+        
+        // DEBUG: Enhanced error with timing
+        LOG(ERROR) << "[FRAGMENT_REGISTRATION_DEBUG] DUPLICATE DETECTED! "
+                   << "Fragment hi=" << fragment_id.hi << " lo=" << fragment_id.lo
+                   << " timestamp=" << std::chrono::duration_cast<std::chrono::milliseconds>(
+                          std::chrono::system_clock::now().time_since_epoch()).count();
+        
         LOG(WARNING) << msg.str();
         return Status::InternalError(msg.str());
     }
@@ -278,6 +298,11 @@ Status FragmentContextManager::register_ctx(const TUniqueId& fragment_id, Fragme
                 fragment_ctx->query_id(), fragment_id));
     }
     _fragment_contexts.emplace(fragment_id, std::move(fragment_ctx));
+    
+    LOG(WARNING) << "[FRAGMENT_REGISTRATION_DEBUG] Successfully registered fragment: "
+                 << "hi=" << fragment_id.hi << " lo=" << fragment_id.lo
+                 << " total_fragments=" << _fragment_contexts.size();
+    
     return Status::OK();
 }
 

@@ -30,6 +30,10 @@ public class LogicalDeltaLakeScanOperator extends LogicalScanOperator {
     private ScanOperatorPredicates predicates = new ScanOperatorPredicates();
 
     private boolean hasUnknownColumn = true;
+    
+    // BE delegation flags (same pattern as LogicalOlapScanOperator)
+    private boolean beDelegationEnabled = false;
+    private boolean beDelegationDecided = false;
     public LogicalDeltaLakeScanOperator(Table table,
                                         Map<ColumnRefOperator, Column> colRefToColumnMetaMap,
                                         Map<Column, ColumnRefOperator> columnMetaToColRefMap,
@@ -55,6 +59,23 @@ public class LogicalDeltaLakeScanOperator extends LogicalScanOperator {
     public void setHasUnknownColumn(boolean hasUnknownColumn) {
         this.hasUnknownColumn = hasUnknownColumn;
     }
+
+    // BE delegation methods (same pattern as LogicalOlapScanOperator)
+    public boolean isBeDelegationEnabled() {
+        return beDelegationEnabled;
+    }
+
+    public void setBeDelegationEnabled(boolean beDelegationEnabled) {
+        this.beDelegationEnabled = beDelegationEnabled;
+    }
+
+    public boolean isBeDelegationDecided() {
+        return beDelegationDecided;
+    }
+
+    public void setBeDelegationDecided(boolean beDelegationDecided) {
+        this.beDelegationDecided = beDelegationDecided;
+    }
     @Override
     public ScanOperatorPredicates getScanOperatorPredicates() {
         return this.predicates;
@@ -77,6 +98,9 @@ public class LogicalDeltaLakeScanOperator extends LogicalScanOperator {
         public LogicalDeltaLakeScanOperator.Builder withOperator(LogicalDeltaLakeScanOperator scanOperator) {
             super.withOperator(scanOperator);
             builder.predicates = scanOperator.predicates.clone();
+            // Copy delegation flags
+            builder.beDelegationEnabled = scanOperator.beDelegationEnabled;
+            builder.beDelegationDecided = scanOperator.beDelegationDecided;
             return this;
         }
     }

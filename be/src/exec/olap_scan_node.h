@@ -55,7 +55,7 @@ namespace starrocks {
 // If _chunk_pool is empty, OlapScanners will quit the thread pool and put themself to the
 // _pending_scanners. After enough chunks has been placed into _chunk_pool, OlapScanNode will
 // resubmit OlapScanners to the thread pool.
-class OlapScanNode final : public starrocks::ScanNode {
+class OlapScanNode : public starrocks::ScanNode {
 public:
     OlapScanNode(ObjectPool* pool, const TPlanNode& tnode, const DescriptorTbl& descs);
     ~OlapScanNode() override;

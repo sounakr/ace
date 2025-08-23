@@ -76,8 +76,31 @@ public class DefaultSharedDataWorkerProvider implements WorkerProvider {
             WarehouseManager warehouseManager = GlobalStateMgr.getCurrentState().getWarehouseMgr();
             ImmutableMap.Builder<Long, ComputeNode> builder = ImmutableMap.builder();
             List<Long> computeNodeIds = warehouseManager.getAllComputeNodeIds(warehouseId);
-            computeNodeIds.forEach(nodeId -> builder.put(nodeId,
-                    GlobalStateMgr.getCurrentState().getNodeMgr().getClusterInfo().getBackendOrComputeNode(nodeId)));
+            
+            // CRITICAL FIX: When FORCE_CN_ONLY is enabled, only include actual CNs, not BEs
+            if (computationFragmentSchedulingPolicy == ComputationFragmentSchedulingPolicy.FORCE_CN_ONLY) {
+                LOG.warn("[DELEGATE_SHARED_DATA_DEBUG] FORCE_CN_ONLY enabled in shared data mode");
+                for (Long nodeId : computeNodeIds) {
+                    ComputeNode node = GlobalStateMgr.getCurrentState().getNodeMgr().getClusterInfo()
+                            .getBackendOrComputeNode(nodeId);
+                    // Only include actual compute nodes (CNs), not backends
+                    if (node != null && GlobalStateMgr.getCurrentState().getNodeMgr().getClusterInfo()
+                            .getComputeNode(nodeId) != null) {
+                        builder.put(nodeId, node);
+                        LOG.warn("[DELEGATE_SHARED_DATA_DEBUG] Added CN: id={}, host={}", 
+                                nodeId, node.getHost());
+                    } else {
+                        LOG.warn("[DELEGATE_SHARED_DATA_DEBUG] Excluded BE: id={}, host={}", 
+                                nodeId, node != null ? node.getHost() : "null");
+                    }
+                }
+            } else {
+                // Normal mode: include all nodes (BEs and CNs)
+                computeNodeIds.forEach(nodeId -> builder.put(nodeId,
+                        GlobalStateMgr.getCurrentState().getNodeMgr().getClusterInfo()
+                                .getBackendOrComputeNode(nodeId)));
+            }
+            
             ImmutableMap<Long, ComputeNode> idToComputeNode = builder.build();
             if (LOG.isDebugEnabled()) {
                 LOG.debug("idToComputeNode: {}", idToComputeNode);
@@ -88,6 +111,9 @@ public class DefaultSharedDataWorkerProvider implements WorkerProvider {
                 Warehouse warehouse = warehouseManager.getWarehouse(warehouseId);
                 throw ErrorReportException.report(ErrorCode.ERR_NO_NODES_IN_WAREHOUSE, warehouse.getName());
             }
+
+            LOG.warn("[DELEGATE_SHARED_DATA_DEBUG] Final node counts - Total: {}, Available: {}, Policy: {}",
+                    idToComputeNode.size(), availableComputeNodes.size(), computationFragmentSchedulingPolicy);
 
             return new DefaultSharedDataWorkerProvider(idToComputeNode, availableComputeNodes);
         }

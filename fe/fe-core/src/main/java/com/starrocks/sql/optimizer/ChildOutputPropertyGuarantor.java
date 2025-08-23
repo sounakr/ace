@@ -21,6 +21,8 @@ import com.starrocks.catalog.ColocateTableIndex;
 import com.starrocks.common.Pair;
 import com.starrocks.qe.ConnectContext;
 import com.starrocks.server.GlobalStateMgr;
+import com.starrocks.sql.optimizer.Group;
+import com.starrocks.sql.optimizer.GroupExpression;
 import com.starrocks.sql.optimizer.base.DistributionCol;
 import com.starrocks.sql.optimizer.base.DistributionProperty;
 import com.starrocks.sql.optimizer.base.DistributionSpec;
@@ -35,13 +37,19 @@ import com.starrocks.sql.optimizer.operator.physical.PhysicalHashJoinOperator;
 import com.starrocks.sql.optimizer.operator.physical.PhysicalJoinOperator;
 import com.starrocks.sql.optimizer.operator.physical.PhysicalMergeJoinOperator;
 import com.starrocks.sql.optimizer.operator.physical.PhysicalNestLoopJoinOperator;
+import com.starrocks.sql.optimizer.operator.physical.PhysicalOlapScanOperator;
+import com.starrocks.sql.optimizer.operator.physical.PhysicalScanOperator;
 import com.starrocks.sql.optimizer.task.TaskContext;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 
 import java.util.List;
 
 import static com.google.common.base.Preconditions.checkState;
 
 public class ChildOutputPropertyGuarantor extends PropertyDeriverBase<Void, ExpressionContext> {
+    private static final Logger LOG = LogManager.getLogger(ChildOutputPropertyGuarantor.class);
+    
     private final OptimizerContext context;
     private final GroupExpression groupExpression;
 
@@ -89,6 +97,13 @@ public class ChildOutputPropertyGuarantor extends PropertyDeriverBase<Void, Expr
         HashDistributionDesc rightLocalDistributionDesc = rightLocalDistributionSpec.getHashDistributionDesc();
 
         if (ConnectContext.get().getSessionVariable().isDisableColocateJoin()) {
+            return false;
+        }
+
+        // DELEGATION_FIX: Check if any child has delegation enabled
+        // This check ensures colocation is disabled when delegation is present
+        // TODO: Remove this check when smart delegation is implemented
+        if (hasDelegationInChildren()) {
             return false;
         }
 
@@ -441,5 +456,43 @@ public class ChildOutputPropertyGuarantor extends PropertyDeriverBase<Void, Expr
             }
         }
         return true;
+    }
+
+    // DELEGATION_FIX: Check if any child has delegation enabled
+    // This method checks all children to see if any scan operator has BE delegation enabled
+    // TODO: Remove this method when smart delegation is implemented
+    private boolean hasDelegationInChildren() {
+        for (GroupExpression child : childrenBestExprList) {
+            if (hasDelegationInGroupExpression(child)) {
+                LOG.warn("[DELEGATION_COLOCATION_FIX] Found delegation in children, disabling colocation");
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean hasDelegationInGroupExpression(GroupExpression expr) {
+        if (expr == null) {
+            return false;
+        }
+        
+        Operator op = expr.getOp();
+        if (op instanceof PhysicalScanOperator) {
+            if (op instanceof PhysicalOlapScanOperator) {
+                PhysicalOlapScanOperator olapScan = (PhysicalOlapScanOperator) op;
+                return olapScan.isBeDelegationEnabled();
+            }
+            // Add other scan types here as delegation support expands
+        }
+        
+        // Check children recursively
+        for (Group childGroup : expr.getInputs()) {
+            GroupExpression childExpr = childGroup.getFirstLogicalExpression();
+            if (hasDelegationInGroupExpression(childExpr)) {
+                return true;
+            }
+        }
+        
+        return false;
     }
 }

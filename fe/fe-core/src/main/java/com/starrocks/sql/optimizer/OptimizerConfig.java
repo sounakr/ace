@@ -15,6 +15,7 @@
 
 package com.starrocks.sql.optimizer;
 
+import com.starrocks.qe.SessionVariable;
 import com.starrocks.sql.optimizer.rule.RuleSetType;
 import com.starrocks.sql.optimizer.rule.RuleType;
 
@@ -30,6 +31,9 @@ public class OptimizerConfig {
 
     private BitSet ruleSetSwitches;
     private BitSet ruleSwitches;
+
+    private boolean enableBeScanDelegate = false;
+    private long delegateThresholdRows = 1000000L; // Default threshold for delegate scan
 
     private static final OptimizerConfig DEFAULT_CONFIG = new OptimizerConfig();
 
@@ -47,6 +51,12 @@ public class OptimizerConfig {
         this.ruleSetSwitches.flip(0, ruleSetSwitches.size());
         this.ruleSwitches = new BitSet(RuleType.NUM_RULES.ordinal());
         this.ruleSwitches.flip(0, ruleSwitches.size());
+    }
+
+    public OptimizerConfig(OptimizerAlgorithm optimizerAlgorithm, SessionVariable sessionVariable) {
+        this.optimizerAlgorithm = optimizerAlgorithm;
+        this.enableBeScanDelegate = sessionVariable.isEnableBeScanDelegate();
+        this.delegateThresholdRows = sessionVariable.getDelegateThresholdRows();
     }
 
     public boolean isRuleBased() {
@@ -67,5 +77,13 @@ public class OptimizerConfig {
 
     public boolean isRuleDisable(RuleType ruleType) {
         return !ruleSwitches.get(ruleType.ordinal());
+    }
+
+    public boolean isEnableBeScanDelegate() {
+        return enableBeScanDelegate;
+    }
+
+    public long getDelegateThresholdRows() {
+        return delegateThresholdRows;
     }
 }

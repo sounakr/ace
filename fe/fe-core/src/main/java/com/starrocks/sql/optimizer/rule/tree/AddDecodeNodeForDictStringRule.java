@@ -485,7 +485,8 @@ public class AddDecodeNodeForDictStringRule implements TreeRewriteRule {
                                     scanOperator.getSelectedTabletId(), scanOperator.getHintsReplicaId(),
                                     newPrunedPredicates,
                                     scanOperator.getProjection(), scanOperator.isUsePkIndex(),
-                                    scanOperator.getVectorSearchOptions());
+                                    scanOperator.getVectorSearchOptions(),
+                                    scanOperator.isBeDelegationEnabled());
                     newOlapScan.setScanOptimzeOption(scanOperator.getScanOptimzeOption());
                     newOlapScan.setPreAggregation(scanOperator.isPreAggregation());
                     newOlapScan.setGlobalDicts(globalDicts);
@@ -495,6 +496,7 @@ public class AddDecodeNodeForDictStringRule implements TreeRewriteRule {
                     newOlapScan.setNeedSortedByKeyPerTablet(scanOperator.needSortedByKeyPerTablet());
                     newOlapScan.setNeedOutputChunkByBucket(scanOperator.needOutputChunkByBucket());
                     newOlapScan.setWithoutColocateRequirement(scanOperator.isWithoutColocateRequirement());
+                    newOlapScan.setBeDelegationEnabled(scanOperator.isBeDelegationEnabled());
 
                     OptExpression.Builder builder = OptExpression.builder()
                             .setOp(newOlapScan)

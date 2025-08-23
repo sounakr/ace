@@ -61,6 +61,7 @@ import com.starrocks.mysql.MysqlSerializer;
 import com.starrocks.mysql.ssl.SSLChannel;
 import com.starrocks.mysql.ssl.SSLChannelImp;
 import com.starrocks.mysql.ssl.SSLContextLoader;
+import com.starrocks.planner.PlanFragment;
 import com.starrocks.plugin.AuditEvent.AuditEventBuilder;
 import com.starrocks.server.CatalogMgr;
 import com.starrocks.server.GlobalStateMgr;
@@ -256,6 +257,10 @@ public class ConnectContext {
 
     // Whether leader is transferred during executing stmt
     private boolean isLeaderTransferred = false;
+
+    // The fragment currently being scheduled. It is set by the scheduler when
+    // assigning workers for a fragment and cleared afterwards.
+    private PlanFragment currentFragment;
 
     public StmtExecutor getExecutor() {
         return executor;
@@ -769,6 +774,14 @@ public class ConnectContext {
     public boolean needMergeProfile() {
         return isProfileEnabled() &&
                 sessionVariable.getPipelineProfileLevel() < TPipelineProfileLevel.DETAIL.getValue();
+    }
+
+    public PlanFragment getCurrentFragment() {
+        return currentFragment;
+    }
+
+    public void setCurrentFragment(PlanFragment currentFragment) {
+        this.currentFragment = currentFragment;
     }
 
     public byte[] getAuthDataSalt() {

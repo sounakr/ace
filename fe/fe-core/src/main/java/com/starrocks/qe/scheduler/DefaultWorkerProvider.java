@@ -93,22 +93,49 @@ public class DefaultWorkerProvider implements WorkerProvider {
     public static class Factory implements WorkerProvider.Factory {
         @Override
         public DefaultWorkerProvider captureAvailableWorkers(SystemInfoService systemInfoService,
-                                     boolean preferComputeNode, int numUsedComputeNodes,
-                                     ComputationFragmentSchedulingPolicy computationFragmentSchedulingPolicy,
-                                     long warehouseId) {
+                                                             boolean preferComputeNode, int numUsedComputeNodes,
+                                                             ComputationFragmentSchedulingPolicy compFragSchPolicy,
+                                                             long warehouseId) {
+
+            // The scheduling policy determination is now handled in CoordinatorPreprocessor
+            // where actual plan analysis can determine DelegateScanNode presence
+            boolean effectivePreferComputeNode = preferComputeNode;
+            ComputationFragmentSchedulingPolicy effectivePolicy = compFragSchPolicy;
 
             ImmutableMap<Long, ComputeNode> idToComputeNode =
-                    buildComputeNodeInfo(systemInfoService, numUsedComputeNodes, 
-                                         computationFragmentSchedulingPolicy, warehouseId);
+                    buildComputeNodeInfo(systemInfoService, numUsedComputeNodes,
+                            effectivePolicy, warehouseId);
 
-            ImmutableMap<Long, ComputeNode> idToBackend = ImmutableMap.copyOf(systemInfoService.getIdToBackend());
+            // When FORCE_CN_ONLY is enabled, completely exclude BEs from the system
+            ImmutableMap<Long, ComputeNode> idToBackend;
+            if (effectivePolicy == ComputationFragmentSchedulingPolicy.FORCE_CN_ONLY) {
+                // When forcing CN-only, completely exclude BEs from the system
+                idToBackend = ImmutableMap.of();  // Empty BE map
+                LOG.warn("[DELEGATE_SCAN_WORKER_INVESTIGATION] FORCE_CN_ONLY applied: Available CNs=" +
+                        idToComputeNode.size() + " | Excluded BEs=" + systemInfoService.getIdToBackend().size());
+            } else {
+                idToBackend = ImmutableMap.copyOf(systemInfoService.getIdToBackend());
+                LOG.warn("[DELEGATE_SCAN_WORKER_INVESTIGATION] Normal mode: Available CNs=" +
+                        idToComputeNode.size() + " | Available BEs=" + idToBackend.size());
+            }
+
+            // Validation: When FORCE_CN_ONLY is enabled, ensure we have CNs available
+            if (effectivePolicy == ComputationFragmentSchedulingPolicy.FORCE_CN_ONLY && idToComputeNode.isEmpty()) {
+                throw new RuntimeException("FORCE_CN_ONLY policy enabled for DelegateScanNode, " +
+                        "but no compute nodes are available. " +
+                        "At least one CN is required for BE delegation to work.");
+            }
 
             if (LOG.isDebugEnabled()) {
                 LOG.debug("idToBackend size={}", idToBackend.size());
-                for (Map.Entry<Long, ComputeNode> entry : idToBackend.entrySet()) {
-                    Long backendID = entry.getKey();
-                    ComputeNode backend = entry.getValue();
-                    LOG.debug("backend: {}-{}-{}", backendID, backend.getHost(), backend.getBePort());
+                if (idToBackend.isEmpty()) {
+                    LOG.debug("No backends available (excluded by FORCE_CN_ONLY policy)");
+                } else {
+                    for (Map.Entry<Long, ComputeNode> entry : idToBackend.entrySet()) {
+                        Long backendID = entry.getKey();
+                        ComputeNode backend = entry.getValue();
+                        LOG.debug("backend: {}-{}-{}", backendID, backend.getHost(), backend.getBePort());
+                    }
                 }
 
                 LOG.debug("idToComputeNode: {}", idToComputeNode);
@@ -116,8 +143,9 @@ public class DefaultWorkerProvider implements WorkerProvider {
 
             return new DefaultWorkerProvider(idToBackend, idToComputeNode,
                     filterAvailableWorkers(idToBackend), filterAvailableWorkers(idToComputeNode),
-                    preferComputeNode);
+                    effectivePreferComputeNode);
         }
+
     }
 
     @VisibleForTesting
@@ -202,6 +230,13 @@ public class DefaultWorkerProvider implements WorkerProvider {
 
     @Override
     public Collection<ComputeNode> getAllWorkers() {
+        org.apache.logging.log4j.LogManager.getLogger(DefaultWorkerProvider.class)
+                .warn("[WORKER_PROVIDER_DEBUG] getAllWorkers called: hasComputeNode={}, " +
+                      "usedComputeNode={}, preferComputeNode={}, " +
+                      "availableID2ComputeNode.size={}, availableID2Backend.size={}", 
+                      hasComputeNode, usedComputeNode, preferComputeNode,
+                      availableID2ComputeNode.size(), availableID2Backend.size());
+        
         if (hasComputeNode) {
             return availableID2ComputeNode.values();
         } else {
@@ -357,9 +392,9 @@ public class DefaultWorkerProvider implements WorkerProvider {
     }
 
     private static ImmutableMap<Long, ComputeNode> buildComputeNodeInfo(SystemInfoService systemInfoService,
-                                  int numUsedComputeNodes,
-                                  ComputationFragmentSchedulingPolicy computationFragmentSchedulingPolicy,
-                                  long warehouseId) {
+                                                                        int numUsedComputeNodes,
+                                                                        ComputationFragmentSchedulingPolicy compFragSchPolicy,
+                                                                        long warehouseId) {
         //define Node Pool
         Map<Long, ComputeNode> computeNodes = new HashMap<>();
 
@@ -369,13 +404,28 @@ public class DefaultWorkerProvider implements WorkerProvider {
         ImmutableMap<Long, ComputeNode> idToBackend
                 = ImmutableMap.copyOf(systemInfoService.getIdToBackend());
 
+        // FORCE_CN_ONLY means we should only return compute nodes, never backends
+        if (compFragSchPolicy == ComputationFragmentSchedulingPolicy.FORCE_CN_ONLY) {
+            computeNodes.putAll(idToComputeNode);
+            return ImmutableMap.copyOf(computeNodes);
+        }
+
         //add CN and BE to Node Pool
         if (numUsedComputeNodes <= 0) {
+            // Always add compute nodes
             computeNodes.putAll(idToComputeNode);
-            if (computationFragmentSchedulingPolicy == ComputationFragmentSchedulingPolicy.ALL_NODES) {
-                computeNodes.putAll(idToBackend);
+
+            // Handle different scheduling policies
+            switch (compFragSchPolicy) {
+                case ALL_NODES:
+                    computeNodes.putAll(idToBackend);
+                    break;
+                case COMPUTE_NODES_ONLY:
+                default:
+                    break;
             }
         } else {
+            // Add limited number of compute nodes
             for (int i = 0; i < idToComputeNode.size() && computeNodes.size() < numUsedComputeNodes; i++) {
                 ComputeNode computeNode =
                         getNextWorker(idToComputeNode, DefaultWorkerProvider::getNextComputeNodeIndex);
@@ -385,17 +435,23 @@ public class DefaultWorkerProvider implements WorkerProvider {
                 }
                 computeNodes.put(computeNode.getId(), computeNode);
             }
-            if (computationFragmentSchedulingPolicy == ComputationFragmentSchedulingPolicy.ALL_NODES) {
-                for (int i = 0; i < idToBackend.size() && computeNodes.size() < numUsedComputeNodes; i++) {
-                    ComputeNode backend =
-                            getNextWorker(idToBackend, DefaultWorkerProvider::getNextBackendIndex);
-                    Preconditions.checkNotNull(backend);
-                    if (!isWorkerAvailable(backend)) {
-                        continue;
-                    }
-                    computeNodes.put(backend.getId(), backend);
-                }
 
+            // Handle different scheduling policies for limited case
+            switch (compFragSchPolicy) {
+                case ALL_NODES:
+                    for (int i = 0; i < idToBackend.size() && computeNodes.size() < numUsedComputeNodes; i++) {
+                        ComputeNode backend =
+                                getNextWorker(idToBackend, DefaultWorkerProvider::getNextBackendIndex);
+                        Preconditions.checkNotNull(backend);
+                        if (!isWorkerAvailable(backend)) {
+                            continue;
+                        }
+                        computeNodes.put(backend.getId(), backend);
+                    }
+                    break;
+                case COMPUTE_NODES_ONLY:
+                default:
+                    break;
             }
         }
 

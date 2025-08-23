@@ -46,6 +46,36 @@ ConnectorScanNode::~ConnectorScanNode() {
 }
 
 Status ConnectorScanNode::init(const TPlanNode& tnode, RuntimeState* state) {
+    LOG(WARNING) << "[DELEGATE_SCAN_RANGE] ConnectorScanNode::init() called"
+                 << " connector_name=" << tnode.connector_scan_node.connector_name
+                 << " has_hdfs_scan_node=" << tnode.__isset.hdfs_scan_node
+                 << " node_type=" << tnode.node_type
+                 << " node_id=" << tnode.node_id;
+    
+    // For DeltaLake scans, the cloud configuration is in hdfs_scan_node
+    if (tnode.__isset.hdfs_scan_node) {
+        const auto& hdfs_node = tnode.hdfs_scan_node;
+        LOG(WARNING) << "[DELEGATE_SCAN_RANGE] HDFS scan node present:"
+                     << " has_cloud_configuration=" << hdfs_node.__isset.cloud_configuration
+                     << " has_min_max_conjuncts=" << hdfs_node.__isset.min_max_conjuncts
+                     << " has_partition_conjuncts=" << hdfs_node.__isset.partition_conjuncts;
+        
+        if (hdfs_node.__isset.cloud_configuration) {
+            const auto& cloud_config = hdfs_node.cloud_configuration;
+            LOG(WARNING) << "[DELEGATE_SCAN_RANGE] Cloud configuration present:"
+                         << " type=" << (cloud_config.__isset.cloud_type ? 
+                                        std::to_string(static_cast<int>(cloud_config.cloud_type)) : "NOT_SET")
+                         << " has_credentials=" << cloud_config.__isset.cloud_properties
+                         << " properties_count=" << (cloud_config.__isset.cloud_properties ? 
+                                                    cloud_config.cloud_properties.size() : 0);
+        }
+        
+        // Log table info if available
+        if (hdfs_node.__isset.table_name) {
+            LOG(WARNING) << "[DELEGATE_SCAN_RANGE] Table name: " << hdfs_node.table_name;
+        }
+    }
+    
     RETURN_IF_ERROR(ScanNode::init(tnode, state));
     RETURN_IF_ERROR(_data_source_provider->init(_pool, state));
 
@@ -246,8 +276,36 @@ private:
 };
 
 Status ConnectorScanNode::prepare(RuntimeState* state) {
+    LOG(WARNING) << "[CONNECTOR_SCAN_DEBUG] ConnectorScanNode::prepare() called"
+                 << " connector_type=" << _connector_type
+                 << " scan_ranges_size=" << _scan_ranges.size()
+                 << " node_id=" << id()
+                 << " fragment_instance_id=" << print_id(state->fragment_instance_id());
+    
+    // Critical: Log if scan ranges were set via set_scan_ranges
+    LOG(WARNING) << "[CONNECTOR_SCAN_DEBUG] Current scan ranges status:"
+                 << " _scan_ranges.size()=" << _scan_ranges.size()
+                 << " accept_empty_scan_ranges()=" << accept_empty_scan_ranges();
+    
     RETURN_IF_ERROR(ScanNode::prepare(state));
     RETURN_IF_ERROR(_data_source_provider->prepare(state));
+    
+    // Log scan range details
+    if (!_scan_ranges.empty()) {
+        LOG(WARNING) << "[CONNECTOR_SCAN_DEBUG] First few scan ranges:";
+        for (size_t i = 0; i < std::min(size_t(3), _scan_ranges.size()); i++) {
+            const auto& scan_range_params = _scan_ranges[i];
+            if (scan_range_params.scan_range.__isset.hdfs_scan_range) {
+                const auto& hdfs = scan_range_params.scan_range.hdfs_scan_range;
+                LOG(WARNING) << "[CONNECTOR_SCAN_DEBUG] Range[" << i << "]: "
+                             << "file=" << (hdfs.__isset.full_path ? hdfs.full_path : hdfs.relative_path)
+                             << " offset=" << hdfs.offset << " length=" << hdfs.length;
+            }
+        }
+    } else {
+        LOG(WARNING) << "[CONNECTOR_SCAN_DEBUG] NO SCAN RANGES RECEIVED - This explains why scan completes immediately!";
+    }
+    
     _init_counter();
     return Status::OK();
 }
@@ -290,6 +348,21 @@ Status ConnectorScanNode::_start_scan_thread(RuntimeState* state) {
 }
 
 Status ConnectorScanNode::_create_and_init_scanner(RuntimeState* state, TScanRange& scan_range) {
+    // Enhanced logging for DeltaLake/HDFS delegation debugging
+    LOG(WARNING) << "[CONNECTOR_SCAN_DEBUG] Creating scanner for connector type: " << _connector_type
+                 << " scan_range.__isset.hdfs_scan_range=" << scan_range.__isset.hdfs_scan_range;
+    
+    if (scan_range.__isset.hdfs_scan_range) {
+        const auto& hdfs_range = scan_range.hdfs_scan_range;
+        LOG(WARNING) << "[CONNECTOR_SCAN_DEBUG] HDFS scan range details:"
+                     << " file_path=" << (hdfs_range.__isset.full_path ? hdfs_range.full_path : 
+                                         (hdfs_range.__isset.relative_path ? hdfs_range.relative_path : "NO_PATH"))
+                     << " offset=" << hdfs_range.offset
+                     << " length=" << hdfs_range.length
+                     << " file_format=" << (hdfs_range.__isset.file_format ? 
+                                           std::to_string(hdfs_range.file_format) : "NOT_SET");
+    }
+    
     connector::DataSourcePtr data_source = _data_source_provider->create_data_source(scan_range);
     data_source->set_predicates(_conjunct_ctxs);
     data_source->set_runtime_filters(&_runtime_filter_collector);
@@ -304,9 +377,16 @@ Status ConnectorScanNode::_create_and_init_scanner(RuntimeState* state, TScanRan
 
 Status ConnectorScanNode::get_next(RuntimeState* state, ChunkPtr* chunk, bool* eos) {
     SCOPED_TIMER(_runtime_profile->total_time_counter());
+    LOG(WARNING) << "[DELEGATE_SCAN_RANGE] ConnectorScanNode::get_next() called"
+                 << " node_id=" << id()
+                 << " _start=" << _start
+                 << " _status.ok()=" << _status.ok();
+    
     if (!_start && _status.ok()) {
         Status status = _start_scan_thread(state);
         if (status.is_end_of_file()) {
+            LOG(WARNING) << "[DELEGATE_SCAN_RANGE] ConnectorScanNode reached EOF immediately"
+                         << " node_id=" << id();
             *eos = true;
             return Status::OK();
         }
@@ -346,10 +426,20 @@ Status ConnectorScanNode::get_next(RuntimeState* state, ChunkPtr* chunk, bool* e
         eval_join_runtime_filters(chunk);
         _num_rows_returned += (*chunk)->num_rows();
         COUNTER_SET(_rows_returned_counter, _num_rows_returned);
+        
+        LOG(WARNING) << "[DELEGATE_SCAN_RANGE] ConnectorScanNode produced chunk"
+                     << " node_id=" << id()
+                     << " rows=" << (*chunk)->num_rows()
+                     << " bytes=" << (*chunk)->memory_usage()
+                     << " total_rows_returned=" << _num_rows_returned;
+        
         if (reached_limit()) {
             int64_t num_rows_over = _num_rows_returned - _limit;
             (*chunk)->set_num_rows((*chunk)->num_rows() - num_rows_over);
             COUNTER_SET(_rows_returned_counter, _limit);
+            LOG(WARNING) << "[DELEGATE_SCAN_RANGE] ConnectorScanNode reached limit"
+                         << " node_id=" << id()
+                         << " limit=" << _limit;
             _update_status(Status::EndOfFile("ConnectorScanNode has reach limit"));
             _result_chunks.shutdown();
         }
@@ -551,15 +641,29 @@ void ConnectorScanNode::_scanner_thread(ConnectorScanner* scanner) {
 
         status = scanner->get_next(runtime_state(), &chunk);
         if (!status.ok()) {
+            LOG(WARNING) << "[DELEGATE_SCAN_RANGE] Scanner get_next failed"
+                         << " node_id=" << id()
+                         << " status=" << status.to_string()
+                         << " is_eof=" << status.is_end_of_file();
             std::lock_guard<std::mutex> l(_mtx);
             _chunk_pool.push(chunk);
             break;
         }
+        
+        LOG(WARNING) << "[DELEGATE_SCAN_RANGE] Scanner produced chunk"
+                     << " node_id=" << id()
+                     << " rows=" << chunk->num_rows()
+                     << " bytes=" << chunk->memory_usage();
 
         if (!_result_chunks.put(chunk)) {
             status = Status::Aborted("result chunks has been shutdown");
             break;
         }
+        
+        LOG(WARNING) << "[DELEGATE_SCAN_RANGE] Scanner put chunk into result queue"
+                     << " node_id=" << id()
+                     << " rows=" << chunk->num_rows()
+                     << " bytes=" << chunk->memory_usage();
         // Improve for select * from table limit x;
         if (limit() != -1 && scanner->num_rows_read() >= limit()) {
             status = Status::EndOfFile("limit reach");
@@ -668,6 +772,24 @@ void ConnectorScanNode::close(RuntimeState* state) {
 }
 
 Status ConnectorScanNode::set_scan_ranges(const std::vector<TScanRangeParams>& scan_ranges) {
+    LOG(WARNING) << "[DELEGATE_SCAN_RANGE] ConnectorScanNode set_scan_ranges called:"
+                 << " scan_ranges.size()=" << scan_ranges.size()
+                 << " connector_type=" << _connector_type
+                 << " node_id=" << id();
+    
+    // Log first few scan ranges if any
+    for (size_t i = 0; i < std::min(size_t(3), scan_ranges.size()); i++) {
+        const auto& range = scan_ranges[i];
+        if (range.scan_range.__isset.hdfs_scan_range) {
+            const auto& hdfs = range.scan_range.hdfs_scan_range;
+            LOG(WARNING) << "[DELEGATE_SCAN_RANGE] ConnectorScanNode ScanRange[" << i << "]: "
+                         << "file=" << (hdfs.__isset.full_path ? hdfs.full_path : 
+                                       (hdfs.__isset.relative_path ? hdfs.relative_path : "NO_PATH"))
+                         << " offset=" << hdfs.offset
+                         << " length=" << hdfs.length;
+        }
+    }
+    
     _scan_ranges = scan_ranges;
     if (!accept_empty_scan_ranges() && scan_ranges.size() == 0) {
         // If scan ranges size is zero,

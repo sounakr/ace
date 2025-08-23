@@ -85,6 +85,7 @@ enum TPlanNodeType {
   STREAM_AGG_NODE,
   LAKE_META_SCAN_NODE,
   CAPTURE_VERSION_NODE,
+  DELEGATE_SCAN_NODE,
 }
 
 // phases of an execution node
@@ -94,6 +95,20 @@ enum TExecNodePhase {
   GETNEXT,
   CLOSE,
   INVALID
+}
+
+enum TBeAssignStrategy {
+    // Automatically choose based on storage type and other factors
+    AUTO = 0,
+
+    // Strictly enforce data locality (shared-nothing only)
+    LOCALITY = 1,
+
+    // Prioritize cache hits (shared storage)
+    CACHE_AWARE = 2,
+
+    // Pure load balancing
+    LOAD_AWARE = 3
 }
 
 // what to do when hitting a debug point (TQueryOptions.DEBUG_ACTION)
@@ -612,6 +627,102 @@ struct TOlapScanNode {
   52: optional i64 back_pressure_throttle_time
   53: optional i64 back_pressure_throttle_time_upper_bound
   54: optional i64 back_pressure_num_rows
+  55: optional bool be_delegation_enabled
+}
+
+// Enhanced delegation support for different scan granularities
+enum TDelegationGranularity {
+    TABLET_LEVEL = 0,   // For OlapScanNode (tablet-based delegation)
+    FILE_LEVEL = 1      // For DeltaLakeScanNode and other file-based connectors
+}
+
+// DeltaLake-specific delegation context for complete BE processing
+struct TDeltaLakeTableContext {
+    // Table identification and location
+    1: required string table_name
+    2: required string table_location
+    3: required string catalog_name
+    
+    // Delta Lake snapshot information for BE metadata processing
+    4: required i64 snapshot_version
+    5: required i32 protocol_min_reader_version
+    6: required i32 protocol_min_writer_version
+    7: required string table_schema_json
+    
+    // Partition information for BE partition processing
+    8: optional list<string> partition_columns
+    9: optional list<Types.TTypeDesc> partition_column_types
+    
+    // Cloud configuration for BE storage access
+    10: optional CloudConfiguration.TCloudConfiguration cloud_configuration
+    
+    // Predicate context for BE file filtering (serialized expressions)
+    11: optional list<Exprs.TExpr> partition_predicates
+    12: optional list<Exprs.TExpr> non_partition_predicates  
+    13: optional list<Exprs.TExpr> min_max_predicates
+    
+    // Scan configuration for BE file discovery
+    14: optional list<string> field_names
+    15: optional bool enable_incremental_scan
+    16: optional i32 selected_partition_count
+    17: optional string remote_file_format
+    
+    // DeltaLake 2.0+ features for BE processing
+    18: optional bool enable_deletion_vectors
+    19: optional bool enable_column_mapping
+    20: optional string column_mapping_mode
+}
+
+struct TDelegateScanNode {
+    // Serialized fragment parameters (TExecPlanFragmentParams) to avoid circular dependency
+    // This contains the complete fragment context: descriptor table, scan ranges, query options, etc.
+    1: optional binary serialized_fragment_params
+
+    // Maps tablet IDs to their owner BEs for delegation logic
+    2: required map<i64, Types.TNetworkAddress> tablet_to_be_map
+
+    // Whether this is a shared storage deployment
+    3: required bool is_shared_storage
+
+    // Cache statistics for each tablet on each BE (tablet_id -> be -> cache_ratio)
+    4: optional map<i64, map<Types.TNetworkAddress, double>> tablet_cache_stats
+
+    // Load statistics for each BE (be -> load_ratio)
+    5: optional map<Types.TNetworkAddress, double> be_load_stats
+
+    // Preferred BE assignment strategy
+    6: optional TBeAssignStrategy assignment_strategy = TBeAssignStrategy.AUTO
+
+    // Maps tablet IDs to their owner BEs' BRPC addresses for delegation communication
+    // This provides BRPC endpoints for proper BE-to-BE delegation communication
+    7: optional map<i64, Types.TNetworkAddress> tablet_to_be_brpc_map
+    
+    // Enhanced delegation support for different scan types
+    8: optional TDelegationGranularity delegation_granularity = TDelegationGranularity.TABLET_LEVEL
+    
+    // Generic data unit mapping for both tablet and file-level delegation
+    // For TABLET_LEVEL: contains string(tablet_id) -> BE mappings  
+    // For FILE_LEVEL: contains file_path -> BE mappings
+    9: optional map<string, Types.TNetworkAddress> data_unit_to_be_map
+    10: optional map<string, Types.TNetworkAddress> data_unit_to_be_brpc_map
+    
+    // DeltaLake-specific delegation context for complete BE processing
+    11: optional TDeltaLakeTableContext delta_lake_context
+    12: optional bool is_delta_lake_delegation
+    
+    // FE-assigned backend_id mapping: hostname -> backend_id
+    // This allows CN to use the actual FE-assigned backend_id for each BE during delegation
+    13: optional map<string, i64> be_hostname_to_backend_id
+    
+    // DeltaLake scan node configuration needed by CN
+    // These fields are extracted from the wrapped DeltaLakeScanNode's THdfsScanNode
+    14: optional bool be_delegation_enabled
+    15: optional Types.TTupleId tuple_id
+    16: optional string table_name
+    17: optional CloudConfiguration.TCloudConfiguration cloud_configuration
+    18: optional list<Exprs.TExpr> min_max_conjuncts
+    19: optional list<Exprs.TExpr> partition_conjuncts
+    20: optional DataCache.TDataCacheOptions datacache_options
 }
 
 struct TJDBCScanNode {
@@ -652,6 +763,7 @@ struct TLakeScanNode {
   40: optional i64 back_pressure_throttle_time
   41: optional i64 back_pressure_throttle_time_upper_bound
   42: optional i64 back_pressure_num_rows
+  43: optional bool be_delegation_enabled
 }
 
 struct TEqJoinCondition {
@@ -1179,6 +1291,9 @@ struct THdfsScanNode {
 
     // for extended column like iceberg data_seq_num or spec_id
     23: optional list<Types.TSlotId> extended_slot_ids;
+    
+    // BE delegation flag for DeltaLake and other HDFS-based tables
+    24: optional bool be_delegation_enabled;
 }
 
 struct TProjectNode {
@@ -1281,6 +1396,8 @@ struct TStreamAggregationNode {
 }
 
 
+
+
 // This is essentially a union of all messages corresponding to subclasses
 // of PlanNode.
 struct TPlanNode {
@@ -1357,10 +1474,33 @@ struct TPlanNode {
   72: optional TStreamAggregationNode stream_agg_node;
 
   81: optional TSelectNode select_node; 
+
+  // For delegate scan node
+  90: optional TDelegateScanNode delegate_scan_node
 }
 
 // A flattened representation of a tree of PlanNodes, obtained by depth-first
 // traversal.
 struct TPlan {
   1: required list<TPlanNode> nodes
+}
+
+// location information for a single scan range
+struct TScanRangeLocation {
+  1: required Types.TNetworkAddress server
+
+  // disk volume identifier of a particular scan range at 'server';
+  // -1 indicates an unknown volume id;
+  // only set for TScanRange.hdfs_file_split
+  2: optional i32 volume_id = -1
+  3: optional i64 backend_id
+  // For load balancing decisions
+  4: optional double load_score
+}
+
+// A single scan range plus the hosts that serve it
+struct TScanRangeLocations {
+    1: required TScanRange scan_range
+    // non-empty list
+    2: required list<TScanRangeLocation> locations
 }

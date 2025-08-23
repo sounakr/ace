@@ -84,6 +84,14 @@ public class BackendServiceClient {
     private Future<PExecPlanFragmentResult> sendPlanFragmentAsync(TNetworkAddress address, PExecPlanFragmentRequest pRequest)
             throws RpcException {
         Tracers.count(Tracers.Module.SCHEDULER, "DeployDataSize", pRequest.serializedRequest.length);
+
+        // Log the actual RPC send
+        LOG.info("[FRAGMENT_RPC_SEND] Sending execPlanFragment RPC: Target={}:{}, Protocol={}, DataSize={}, Timeout={}ms",
+                address.hostname, address.port,
+                pRequest.attachmentProtocol,
+                pRequest.serializedRequest.length,
+                Config.brpc_send_plan_fragment_timeout_ms);
+
         try (Timer ignored = Tracers.watchScope(Tracers.Module.SCHEDULER, "DeployAsyncSendTime")) {
             final PBackendService service = BrpcProxy.getBackendService(address);
             TalkTimeoutController.setTalkTimeout(Config.brpc_send_plan_fragment_timeout_ms);

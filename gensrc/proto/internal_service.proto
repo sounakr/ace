@@ -670,6 +670,46 @@ message PUpdateTransactionStateResponse {
     repeated StatusPB results = 1;
 }
 
+// Delegate Scan Request - sent from CN to BE for delegated scanning
+message PDelegateScanRequest {
+    // Fragment instance requesting the scan
+    optional PUniqueId fragment_instance_id = 1;
+    // Node id of the delegate scan node
+    optional int32 delegate_node_id = 2;
+    // Descriptor table for the scan (serialized as attachment)
+    optional bytes desc_tbl_serialized = 3;
+    // Query options for the scan
+    optional bytes query_options_serialized = 4;
+    // Query globals for the scan (serialized as attachment)
+    optional bytes query_globals_serialized = 5;
+    // Runtime filter parameters (serialized as attachment)
+    optional bytes runtime_filter_params_serialized = 6;
+    // Request sequence number for ordering
+    optional int64 request_seq = 7;
+    // End of stream flag
+    optional bool eos = 8;
+    // Scan ranges for this request (will be sent as attachment)
+    optional int32 num_scan_ranges = 9;
+    // Unwrapped OlapScanNode to be executed on BE (serialized as thrift)
+    optional bytes olap_scan_node_serialized = 10;
+}
+
+// Delegate Scan Result - response from BE back to CN with scan data
+message PDelegateScanResult {
+    // Operation status
+    optional StatusPB status = 1;
+    // Whether this is the last chunk for this scan
+    optional bool eos = 2;
+    // Request sequence number for ordering
+    optional int64 request_seq = 3;
+    // Number of rows in the chunk(s)
+    optional int64 num_rows = 4;
+    // Uncompressed size of chunk data
+    optional int64 uncompressed_size = 5;
+    // Number of chunks in this result
+    optional int32 num_chunks = 6;
+}
+
 // NOTE(zc): If you want to add new method here,
 // you must add same method to 'doris_internal_service.proto'.
 service PInternalService {
@@ -719,4 +759,7 @@ service PInternalService {
     rpc stream_load(PStreamLoadRequest) returns (PStreamLoadResponse);
 
     rpc update_transaction_state(PUpdateTransactionStateRequest) returns (PUpdateTransactionStateResponse);
+    
+    // CN-driven BE delegation RPC
+    rpc delegate_scan(PDelegateScanRequest) returns (PDelegateScanResult);
 };

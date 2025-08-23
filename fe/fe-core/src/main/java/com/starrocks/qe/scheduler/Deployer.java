@@ -21,6 +21,8 @@ import com.starrocks.common.Status;
 import com.starrocks.common.UserException;
 import com.starrocks.common.profile.Timer;
 import com.starrocks.common.profile.Tracers;
+import com.starrocks.common.util.DebugUtil;
+import com.starrocks.planner.DelegateScanNode;
 import com.starrocks.qe.ConnectContext;
 import com.starrocks.qe.scheduler.dag.ExecutionDAG;
 import com.starrocks.qe.scheduler.dag.ExecutionFragment;
@@ -105,6 +107,17 @@ public class Deployer {
         final List<List<FragmentInstanceExecState>> threeStageExecutionsToDeploy =
                 deployState.getThreeStageExecutionsToDeploy();
 
+        // Log deployment start
+        int totalFragments = threeStageExecutionsToDeploy.stream()
+                .mapToInt(List::size)
+                .sum();
+        LOG.warn("[DELEGATE_FRAGMENT_DEPLOYMENT] Starting fragment deployment: QueryId={}, TotalFragments={}, " +
+                "StageCount={}, SerializeConcurrently={}", 
+                DebugUtil.printId(jobSpec.getQueryId()),
+                totalFragments,
+                threeStageExecutionsToDeploy.size(),
+                enablePlanSerializeConcurrently);
+
         if (enablePlanSerializeConcurrently) {
             try (Timer ignored = Tracers.watchScope(Tracers.Module.SCHEDULER, "DeploySerializeConcurrencyTime")) {
                 threeStageExecutionsToDeploy.stream().parallel().forEach(
@@ -113,13 +126,24 @@ public class Deployer {
             }
         }
 
-        for (List<FragmentInstanceExecState> executions : threeStageExecutionsToDeploy) {
+        for (int stageIndex = 0; stageIndex < threeStageExecutionsToDeploy.size(); stageIndex++) {
+            List<FragmentInstanceExecState> executions = threeStageExecutionsToDeploy.get(stageIndex);
+            if (executions.isEmpty()) {
+                continue;
+            }
+            
+            LOG.warn("[DELEGATE_RAGMENT_DEPLOYMENT] Starting deployment stage {}: QueryId={}, FragmentCount={}",
+                    stageIndex, DebugUtil.printId(jobSpec.getQueryId()), executions.size());
+            
             try (Timer ignored = Tracers.watchScope(Tracers.Module.SCHEDULER, "DeployStageByStageTime")) {
                 executions.forEach(FragmentInstanceExecState::deployAsync);
             }
             try (Timer ignored = Tracers.watchScope(Tracers.Module.SCHEDULER, "DeployWaitTime")) {
                 waitForDeploymentCompletion(executions);
             }
+            
+            LOG.warn("[DELEGATE_FRAGMENT_DEPLOYMENT] Completed deployment stage {}: QueryId={}",
+                    stageIndex, DebugUtil.printId(jobSpec.getQueryId()));
         }
     }
 
@@ -130,6 +154,14 @@ public class Deployer {
     private void createFragmentInstanceExecStates(ExecutionFragment fragment,
                                                   List<List<FragmentInstanceExecState>> threeStageExecutionsToDeploy) {
         Preconditions.checkState(!fragment.getInstances().isEmpty());
+
+        // Check if this fragment contains DelegateScanNode
+        boolean hasDelegateScan = fragment.getPlanFragment().collectNodes().stream()
+                .anyMatch(node -> node instanceof DelegateScanNode);
+        if (hasDelegateScan) {
+            LOG.warn("[DELEGATE_SCAN_DEPLOYMENT_INVESTIGATION] Deploying fragment " + fragment.getFragmentId() + 
+                    " with DelegateScanNode | Total instances: " + fragment.getInstances().size());
+        }
 
         // This is a load process, and it is the first fragment.
         // we should add all BackendExecState of this fragment to needCheckBackendExecStates,
@@ -192,8 +224,52 @@ public class Deployer {
             }
 
             for (FragmentInstance instance : stageInstances) {
+                ExecutionFragment instanceFragment = instance.getExecFragment();
+                
+                // Check if this instance's fragment contains DelegateScanNode
+                boolean instanceHasDelegateScan = instanceFragment.getPlanFragment().collectNodes().stream()
+                        .anyMatch(node -> node instanceof DelegateScanNode);
+                
+                // CRITICAL FIX: For DelegateScanNode fragments in stage 2, always use full descriptor table
+                // because remote BEs don't have query context
+                TDescriptorTable actualDescTable = curDescTable;
+                if (stageIndex == 2 && instanceHasDelegateScan && curDescTable == emptyDescTable) {
+                    LOG.warn("[DELEGATE_SCAN_DESC_TABLE_FIX] Using full descriptor table for stage {} " +
+                            "fragment {} because it contains DelegateScanNode", 
+                            stageIndex, instance.getFragmentId());
+                    actualDescTable = jobSpec.getDescTable();
+                }
+                
+                // CRITICAL: Pre-populate DelegateScanNode serialized fragment parameters
+                // This must happen BEFORE TExecPlanFragmentParams is created, because fragment.toThrift()
+                // is called during TExecPlanFragmentParams creation and reads the serialized params
+                if (instanceHasDelegateScan) {
+                    try {
+                        // Create a preliminary TExecPlanFragmentParams for DelegateScanNode serialization
+                        TExecPlanFragmentParams preliminaryRequest =
+                                tFragmentInstanceFactory.create(instance, actualDescTable, accTabletSinkDop, totalTableSinkDop);
+
+                        instanceFragment.getPlanFragment().collectNodes().stream()
+                                .filter(node -> node instanceof DelegateScanNode)
+                                .map(node -> (DelegateScanNode) node)
+                                .forEach(delegateNode -> {
+                                    try {
+                                        delegateNode.setSerializedFragmentParams(preliminaryRequest);
+                                    } catch (Exception e) {
+                                        // Don't fail the entire deployment - let the BE handle the empty params case
+                                    }
+                                });
+                    } catch (Exception e) {
+                    }
+                }
+
+                // Now create the final TExecPlanFragmentParams with populated DelegateScanNode params
+                LOG.warn("[DELEGATE_SCAN_DESC_TABLE_DEBUG] Creating fragment request for instance {} " +
+                        "with descriptor table is_cached={}", 
+                        instance.getInstanceId(), 
+                        actualDescTable != null ? actualDescTable.isIs_cached() : "null");
                 TExecPlanFragmentParams request =
-                        tFragmentInstanceFactory.create(instance, curDescTable, accTabletSinkDop, totalTableSinkDop);
+                        tFragmentInstanceFactory.create(instance, actualDescTable, accTabletSinkDop, totalTableSinkDop);
                 if (enablePipelineTableSinkDop) {
                     accTabletSinkDop += instance.getTableSinkDop();
                 }
@@ -205,6 +281,18 @@ public class Deployer {
                         request,
                         instance.getWorker());
                 execution.setFragmentInstance(instance);
+
+                // Log deployment target for DelegateScanNode fragments
+                if (instanceHasDelegateScan) {
+                    // Proper way to check if worker is CN: CNs don't have storage paths
+                    boolean isCN = !instance.getWorker().isSetStoragePath();
+                    LOG.warn("[DELEGATE_SCAN_DEPLOYMENT_INVESTIGATION] Deploying DelegateScanNode fragment " + 
+                            instance.getFragmentId() + " to Worker ID=" + instance.getWorkerId() + 
+                            " Host=" + instance.getWorker().getHost() + 
+                            " Port=" + instance.getWorker().getBePort() + 
+                            " Type=" + (isCN ? "CN" : "BE") + 
+                            " Stage=" + stageIndex);
+                }
 
                 threeStageExecutionsToDeploy.get(stageIndex).add(execution);
 

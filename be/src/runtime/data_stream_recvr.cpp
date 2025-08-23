@@ -241,6 +241,34 @@ Status DataStreamRecvr::add_chunks(const PTransmitChunkParams& request, ::google
     MemTracker* prev_tracker = tls_thread_status.set_mem_tracker(_instance_mem_tracker.get());
     DeferOp op([&] { tls_thread_status.set_mem_tracker(prev_tracker); });
 
+    int64_t total_rows = 0;
+    int64_t total_bytes = 0;
+    for (const auto& chunk : request.chunks()) {
+        // Extract row count from serialized data (bytes 4-7)
+        if (chunk.data().size() >= 8) {
+            const char* data = chunk.data().data();
+            uint32_t num_rows = *reinterpret_cast<const uint32_t*>(data + 4);
+            total_rows += num_rows;
+        }
+        total_bytes += chunk.data_size();
+    }
+    
+    LOG(WARNING) << "[DELEGATE_SCAN_RANGE] DataStreamRecvr receiving chunks:"
+                 << " finst_id=" << print_id(request.finst_id())
+                 << " node_id=" << request.node_id()
+                 << " sender_id=" << request.sender_id()
+                 << " sequence=" << request.sequence()
+                 << " eos=" << request.eos()
+                 << " chunks=" << request.chunks_size()
+                 << " total_rows=" << total_rows
+                 << " total_bytes=" << total_bytes
+                 << " be_number=" << request.be_number()
+                 << " is_merging=" << _is_merging
+                 << " is_pipeline=" << _is_pipeline
+                 << " keep_order=" << _keep_order
+                 << " num_queues=" << _sender_queues.size()
+                 << " thread_id=" << std::this_thread::get_id();
+
     auto& metrics = get_metrics_round_robin();
     SCOPED_TIMER(metrics.process_total_timer);
     COUNTER_UPDATE(metrics.request_received_counter, 1);
@@ -302,9 +330,23 @@ Status DataStreamRecvr::get_chunk(std::unique_ptr<Chunk>* chunk) {
 Status DataStreamRecvr::get_chunk_for_pipeline(std::unique_ptr<Chunk>* chunk, const int32_t driver_sequence) {
     DCHECK(!_is_merging);
     DCHECK_EQ(_sender_queues.size(), 1);
+    
+    LOG(WARNING) << "[DELEGATE_RECEIVER_GET] Getting chunk for pipeline:"
+                 << " driver_sequence=" << driver_sequence
+                 << " queue_type=" << "PipelineSenderQueue"
+                 << " thread_id=" << std::this_thread::get_id();
+    
     Chunk* tmp_chunk = nullptr;
     Status status = _sender_queues[0]->get_chunk(&tmp_chunk, driver_sequence);
     chunk->reset(tmp_chunk);
+    
+    LOG(WARNING) << "[DELEGATE_RECEIVER_GET] Get chunk result:"
+                 << " status=" << status.to_string()
+                 << " chunk=" << (tmp_chunk ? "valid" : "null")
+                 << " rows=" << (tmp_chunk ? tmp_chunk->num_rows() : 0)
+                 << " driver_sequence=" << driver_sequence
+                 << " thread_id=" << std::this_thread::get_id();
+    
     return status;
 }
 
@@ -318,7 +360,10 @@ bool DataStreamRecvr::has_output_for_pipeline(const int32_t driver_sequence) con
     DCHECK(!_is_merging);
     DCHECK(_is_pipeline);
     auto* sender_queue = static_cast<PipelineSenderQueue*>(_sender_queues[0]);
-    return sender_queue->has_output(driver_sequence);
+    
+    bool has_output = sender_queue->has_output(driver_sequence);
+    
+    return has_output;
 }
 
 bool DataStreamRecvr::is_finished() const {

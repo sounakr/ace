@@ -587,3 +587,42 @@ struct TGetFileSchemaRequest {
   1: required PlanNodes.TScanRange scan_range
   2: optional i32 volume_id = -1
 }
+
+// Delegate Scan Request - sent from CN to BE for delegated scanning
+struct TDelegateScanRequest {
+  1: required InternalServiceVersion protocol_version
+  // Fragment instance requesting the scan
+  2: required Types.TUniqueId fragment_instance_id
+  // Node id of the delegate scan node
+  3: required Types.TPlanNodeId delegate_node_id
+  // Scan ranges to be executed on the BE
+  4: required list<TScanRangeParams> scan_ranges
+  // Query options for the scan
+  5: optional TQueryOptions query_options
+  // Query globals for the scan 
+  6: optional TQueryGlobals query_globals
+  // Descriptor table for the scan
+  7: optional Descriptors.TDescriptorTable desc_tbl
+  // Runtime filter parameters
+  8: optional RuntimeFilter.TRuntimeFilterParams runtime_filter_params
+  // Request sequence number for ordering
+  9: optional i64 request_seq
+  // End of stream flag
+  10: optional bool eos
+}
+
+// Delegate Scan Result - response from BE back to CN with scan data
+struct TDelegateScanResult {
+  // Operation status
+  1: required Status.TStatus status
+  // Chunk data serialized as bytes
+  2: optional binary chunk_data
+  // Whether this is the last chunk for this scan
+  3: optional bool eos
+  // Request sequence number for ordering
+  4: optional i64 request_seq
+  // Number of rows in the chunk
+  5: optional i64 num_rows
+  // Uncompressed size of chunk data
+  6: optional i64 uncompressed_size
+}

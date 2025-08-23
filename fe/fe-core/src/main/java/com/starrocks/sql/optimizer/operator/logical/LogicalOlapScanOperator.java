@@ -22,6 +22,9 @@ import com.starrocks.catalog.Column;
 import com.starrocks.catalog.OlapTable;
 import com.starrocks.catalog.Table;
 import com.starrocks.common.VectorSearchOptions;
+import com.starrocks.planner.DelegateScanNode;
+import com.starrocks.planner.OlapScanNode;
+import com.starrocks.planner.ScanNode;
 import com.starrocks.sql.ast.PartitionNames;
 import com.starrocks.sql.optimizer.base.DistributionSpec;
 import com.starrocks.sql.optimizer.operator.Operator;
@@ -43,16 +46,21 @@ public final class LogicalOlapScanOperator extends LogicalScanOperator {
     private List<Long> selectedTabletId;
     private List<Long> hintsTabletIds;
     private List<Long> hintsReplicaIds;
+    private ScanNode scanNode;
 
     private List<ScalarOperator> prunedPartitionPredicates;
     private boolean usePkIndex;
 
-    // record if this scan is derived from SplitScanORToUnionRule
+    // record if this 174
+    // scan is derived from SplitScanORToUnionRule
     private boolean fromSplitOR;
 
     private long gtid = 0;
 
     private VectorSearchOptions vectorSearchOptions = new VectorSearchOptions();
+
+    private boolean beDelegationEnabled = false;
+    private boolean beDelegationDecided = false;
 
     // Only for UT
     public LogicalOlapScanOperator(Table table) {
@@ -106,11 +114,72 @@ public final class LogicalOlapScanOperator extends LogicalScanOperator {
         this.hintsReplicaIds = hintsReplicaIds;
         this.prunedPartitionPredicates = Lists.newArrayList();
         this.usePkIndex = usePkIndex;
+        this.beDelegationDecided = false;
+        this.beDelegationEnabled = false;
     }
 
     private LogicalOlapScanOperator() {
         super(OperatorType.LOGICAL_OLAP_SCAN);
         this.prunedPartitionPredicates = ImmutableList.of();
+    }
+
+    private LogicalOlapScanOperator(LogicalOlapScanOperator other) {
+        super(OperatorType.LOGICAL_OLAP_SCAN);
+        this.distributionSpec = other.distributionSpec;
+        this.selectedIndexId = other.selectedIndexId;
+        this.selectedPartitionId = other.selectedPartitionId != null ? 
+            ImmutableList.copyOf(other.selectedPartitionId) : null;
+        this.partitionNames = other.partitionNames;
+        this.hasTableHints = other.hasTableHints;
+        this.selectedTabletId = other.selectedTabletId != null ? 
+            ImmutableList.copyOf(other.selectedTabletId) : null;
+        this.hintsTabletIds = other.hintsTabletIds != null ? 
+            ImmutableList.copyOf(other.hintsTabletIds) : null;
+        this.hintsReplicaIds = other.hintsReplicaIds != null ? 
+            ImmutableList.copyOf(other.hintsReplicaIds) : null;
+        this.prunedPartitionPredicates = other.prunedPartitionPredicates != null ? 
+            ImmutableList.copyOf(other.prunedPartitionPredicates) : ImmutableList.of();
+        this.usePkIndex = other.usePkIndex;
+        this.beDelegationDecided = other.beDelegationDecided;
+        this.beDelegationEnabled = other.beDelegationEnabled;
+        this.gtid = other.gtid;
+        this.fromSplitOR = other.fromSplitOR;
+        this.vectorSearchOptions = new VectorSearchOptions();
+        if (other.vectorSearchOptions != null) {
+            this.vectorSearchOptions.copyFrom(other.vectorSearchOptions);
+        }
+        this.limit = other.limit;
+        
+        // Handle scan node copying
+        if (other.scanNode instanceof DelegateScanNode) {
+            DelegateScanNode otherDelegate = (DelegateScanNode) other.scanNode;
+            // Use specific constructor based on wrapped node type
+            ScanNode wrappedNode = otherDelegate.getWrappedScanNode();
+            if (wrappedNode instanceof OlapScanNode) {
+                this.scanNode = new DelegateScanNode(
+                    otherDelegate.getId(),
+                    (OlapScanNode) wrappedNode,
+                    "DELEGATE SCAN"
+                );
+            } else {
+                // Fallback for other scan node types
+                this.scanNode = otherDelegate;
+            }
+        } else if (other.scanNode instanceof OlapScanNode) {
+            OlapScanNode otherScan = (OlapScanNode) other.scanNode;
+            this.scanNode = otherScan.copy();
+            // Ensure BE delegation flag is copied
+            if (this.scanNode instanceof OlapScanNode) {
+                ((OlapScanNode) this.scanNode).setBeDelegationEnabled(this.beDelegationEnabled);
+            }
+        } else {
+            this.scanNode = other.scanNode;
+        }
+    }
+
+    @Override
+    public LogicalOlapScanOperator clone() {
+        return new LogicalOlapScanOperator(this);
     }
 
     public DistributionSpec getDistributionSpec() {
@@ -136,6 +205,34 @@ public final class LogicalOlapScanOperator extends LogicalScanOperator {
     public long getGtid() {
         return gtid;
     }
+
+    /**
+     * Get the OlapScanNode or DelegateScanNode from this operator.
+     * @return
+     */
+    public ScanNode getScanNode() {
+        return scanNode;
+    }
+
+    /**
+     * Get OlapScanNode, unwrapping DelegateScanNode if necessary
+     */
+    public OlapScanNode getOlapScanNode() {
+        if (scanNode instanceof DelegateScanNode) {
+            return ((DelegateScanNode) scanNode).getWrappedOlapScanNode();
+        }
+        return (OlapScanNode) scanNode;
+    }
+
+    /**
+     * Create a new LogicalOlapScanOperator with the given scan node
+     */
+    public LogicalOperator withScanNode(ScanNode newScanNode) {
+        LogicalOlapScanOperator copy = (LogicalOlapScanOperator) this.clone();
+        copy.scanNode = newScanNode;
+        return copy;
+    }
+
 
     @Override
     public boolean isEmptyOutputRows() {
@@ -175,6 +272,30 @@ public final class LogicalOlapScanOperator extends LogicalScanOperator {
         this.vectorSearchOptions = vectorSearchOptions;
     }
 
+    public boolean isBeDelegationEnabled() {
+        return beDelegationEnabled;
+    }
+
+    public void setBeDelegationEnabled(boolean beDelegationEnabled) {
+        this.beDelegationEnabled = beDelegationEnabled;
+    }
+
+    public boolean isBeDelegationDecided() {
+        return beDelegationDecided;
+    }
+
+    public void setBeDelegationDecided(boolean beDelegationDecided) {
+        this.beDelegationDecided = beDelegationDecided;
+    }
+
+    public com.starrocks.sql.optimizer.statistics.Statistics getStatistics() {
+        // Use the Statistics builder to construct a default statistics object.
+        return com.starrocks.sql.optimizer.statistics.Statistics.builder()
+                .setOutputRowCount(1.0)
+                .build();
+    }
+
+
     @Override
     public <R, C> R accept(OperatorVisitor<R, C> visitor, C context) {
         return visitor.visitLogicalOlapScan(this, context);
@@ -213,6 +334,9 @@ public final class LogicalOlapScanOperator extends LogicalScanOperator {
 
     public static class Builder
             extends LogicalScanOperator.Builder<LogicalOlapScanOperator, LogicalOlapScanOperator.Builder> {
+        private boolean beDelegationEnabled = false;
+        private boolean beDelegationDecided = false;
+
         @Override
         protected LogicalOlapScanOperator newInstance() {
             return new LogicalOlapScanOperator();
@@ -235,6 +359,8 @@ public final class LogicalOlapScanOperator extends LogicalScanOperator {
             builder.usePkIndex = scanOperator.usePkIndex;
             builder.fromSplitOR = scanOperator.fromSplitOR;
             builder.vectorSearchOptions = scanOperator.vectorSearchOptions;
+            builder.beDelegationEnabled = scanOperator.beDelegationEnabled;
+            builder.beDelegationDecided = scanOperator.beDelegationDecided;
             return this;
         }
 
@@ -301,5 +427,15 @@ public final class LogicalOlapScanOperator extends LogicalScanOperator {
             builder.usePkIndex = usePkIndex;
             return this;
         }
+
+        public boolean isBeDelegationEnabled() {
+            return beDelegationEnabled;
+        }
+
+        public Builder setBeDelegationEnabled(boolean beDelegationEnabled) {
+            this.beDelegationEnabled = beDelegationEnabled;
+            return this;
+        }
+
     }
 }

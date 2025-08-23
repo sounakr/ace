@@ -25,6 +25,13 @@
 namespace starrocks::pipeline {
 
 Status AggregateBlockingSinkOperator::prepare(RuntimeState* state) {
+    LOG(WARNING) << "[AGGREGATE_LIFECYCLE] AggregateBlockingSinkOperator::prepare starting:"
+                 << " fragment_instance_id=" << print_id(state->fragment_instance_id())
+                 << " query_id=" << print_id(state->query_id())
+                 << " operator_id=" << _id
+                 << " driver_sequence=" << _driver_sequence
+                 << " thread_id=" << std::this_thread::get_id();
+    
     RETURN_IF_ERROR(Operator::prepare(state));
     RETURN_IF_ERROR(_aggregator->prepare(state, state->obj_pool(), _unique_metrics.get()));
     RETURN_IF_ERROR(_aggregator->open(state));
@@ -89,6 +96,11 @@ StatusOr<ChunkPtr> AggregateBlockingSinkOperator::pull_chunk(RuntimeState* state
 }
 
 Status AggregateBlockingSinkOperator::push_chunk(RuntimeState* state, const ChunkPtr& chunk) {
+    LOG(WARNING) << "[AGGREGATE_LIFECYCLE] AggregateBlockingSinkOperator::push_chunk:"
+                 << " chunk_rows=" << (chunk ? chunk->num_rows() : 0)
+                 << " operator_id=" << _id
+                 << " driver_sequence=" << _driver_sequence;
+    
     RETURN_IF_ERROR(_aggregator->evaluate_groupby_exprs(chunk.get()));
 
     const auto chunk_size = chunk->num_rows();

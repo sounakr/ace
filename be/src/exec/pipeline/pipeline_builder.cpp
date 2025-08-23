@@ -554,7 +554,19 @@ void PipelineBuilderContext::_subscribe_pipeline_event(Pipeline* pipeline) {
 }
 
 OpFactories PipelineBuilder::decompose_exec_node_to_pipeline(const FragmentContext& fragment, ExecNode* exec_node) {
+    LOG(WARNING) << "[PIPELINE_DECOMPOSE] Decomposing node to pipeline:"
+                 << " node_type=" << exec_node->type()
+                 << " node_id=" << exec_node->id()
+                 << " fragment_instance_id=" << print_id(fragment.fragment_instance_id())
+                 << " thread_id=" << std::this_thread::get_id();
+    
     pipeline::OpFactories operators = exec_node->decompose_to_pipeline(&_context);
+    
+    LOG(WARNING) << "[PIPELINE_DECOMPOSE] Node decomposed to " << operators.size() << " operators";
+    for (size_t i = 0; i < operators.size(); i++) {
+        LOG(WARNING) << "[PIPELINE_DECOMPOSE]   Operator[" << i << "]=" << operators[i]->get_name();
+    }
+    
     operators = _context.maybe_interpolate_grouped_exchange(exec_node->id(), operators);
     return operators;
 }

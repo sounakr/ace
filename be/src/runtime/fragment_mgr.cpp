@@ -404,6 +404,35 @@ Status FragmentMgr::exec_plan_fragment(const TExecPlanFragmentParams& params, co
 
 Status FragmentMgr::exec_plan_fragment(const TExecPlanFragmentParams& params, const StartSuccCallback& start_cb,
                                        const FinishCallback& cb) {
+    
+    // CRITICAL DELEGATION LOGGING: Track what fragments BE is receiving
+    LOG(WARNING) << "[DELEGATE_ROUTING_DEBUG] >>>>> BE RECEIVED FRAGMENT FOR EXECUTION";
+    LOG(WARNING) << "[DELEGATE_ROUTING_DEBUG] Fragment Instance ID: " << params.params.fragment_instance_id;
+    LOG(WARNING) << "[DELEGATE_ROUTING_DEBUG] Query ID: " << params.params.query_id;
+    LOG(WARNING) << "[DELEGATE_ROUTING_DEBUG] Plan Nodes Count: " << params.fragment.plan.nodes.size();
+    LOG(WARNING) << "[DELEGATE_ROUTING_DEBUG] Backend Num: " << params.backend_num;
+    
+    // Log plan node details to see what type of fragment this is
+    if (!params.fragment.plan.nodes.empty()) {
+        auto& first_node = params.fragment.plan.nodes[0];
+        LOG(WARNING) << "[DELEGATE_ROUTING_DEBUG] BE Received Node Type: " << first_node.node_type;
+        LOG(WARNING) << "[DELEGATE_ROUTING_DEBUG] BE Received Node ID: " << first_node.node_id;
+        LOG(WARNING) << "[DELEGATE_ROUTING_DEBUG] BE Has OlapScanNode: " << (first_node.__isset.olap_scan_node ? "YES" : "NO");
+        LOG(WARNING) << "[DELEGATE_ROUTING_DEBUG] BE Has DelegateScanNode: " << (first_node.__isset.delegate_scan_node ? "YES" : "NO");
+        
+        if (first_node.__isset.delegate_scan_node) {
+            LOG(WARNING) << "[DELEGATE_ROUTING_DEBUG] **PROBLEM**: BE received DelegateScanNode - this should only run on CN!";
+            LOG(WARNING) << "[DELEGATE_ROUTING_DEBUG] **PROBLEM**: DelegateScanNode tablet count: " << first_node.delegate_scan_node.tablet_to_be_map.size();
+        }
+        
+        if (first_node.__isset.olap_scan_node) {
+            LOG(WARNING) << "[DELEGATE_ROUTING_DEBUG] **CORRECT**: BE received OlapScanNode - this should execute on BE";
+            LOG(WARNING) << "[DELEGATE_ROUTING_DEBUG] **CORRECT**: OlapScanNode tuple_id: " << first_node.olap_scan_node.tuple_id;
+        }
+    }
+    
+    LOG(WARNING) << "[DELEGATE_ROUTING_DEBUG] **ANALYSIS**: Check if this address matches delegation target";
+    
     RETURN_IF_ERROR(
             GlobalEnv::GetInstance()->query_pool_mem_tracker()->check_mem_limit("Start execute plan fragment."));
 

@@ -75,6 +75,7 @@ import com.starrocks.planner.BinlogScanNode;
 import com.starrocks.planner.DataPartition;
 import com.starrocks.planner.DataSink;
 import com.starrocks.planner.DecodeNode;
+import com.starrocks.planner.DelegateScanNode;
 import com.starrocks.planner.DeltaLakeScanNode;
 import com.starrocks.planner.EmptySetNode;
 import com.starrocks.planner.EsScanNode;
@@ -369,6 +370,9 @@ public class PlanFragmentBuilder {
         for (PlanFragment fragment : fragments) {
             fragment.createDataSink(resultSinkType);
             fragment.setCollectExecStatsIds(execPlan.getCollectExecStatsIds());
+
+            // DelegateScanNode creation now happens during plan building phase
+            // No late-stage replacement needed
         }
         Collections.reverse(fragments);
         // assign colocate groups to plan fragment
@@ -837,8 +841,8 @@ public class PlanFragmentBuilder {
         @Override
         public PlanFragment visitPhysicalOlapScan(OptExpression optExpr, ExecPlan context) {
             PhysicalOlapScanOperator node = (PhysicalOlapScanOperator) optExpr.getOp();
-
             OlapTable referenceTable = (OlapTable) node.getTable();
+
             context.getDescTbl().addReferencedTable(referenceTable);
             TupleDescriptor tupleDescriptor = context.getDescTbl().createTupleDescriptor();
             tupleDescriptor.setTable(referenceTable);
@@ -849,6 +853,7 @@ public class PlanFragmentBuilder {
             scanNode.computeStatistics(optExpr.getStatistics());
             scanNode.setScanOptimzeOption(node.getScanOptimzeOption());
             scanNode.setIsSortedByKeyPerTablet(node.needSortedByKeyPerTablet());
+            scanNode.setBeDelegationEnabled(node.isBeDelegationEnabled());
             scanNode.setIsOutputChunkByBucket(node.needOutputChunkByBucket());
             scanNode.setWithoutColocateRequirement(node.isWithoutColocateRequirement());
             scanNode.setGtid(node.getGtid());
@@ -954,9 +959,21 @@ public class PlanFragmentBuilder {
                     map(entry -> entry.first).collect(Collectors.toSet()));
 
             scanNode.setUsePkIndex(node.isUsePkIndex());
-            context.getScanNodes().add(scanNode);
+            
+            // Create DelegateScanNode if BE delegation is enabled
+            ScanNode finalScanNode = scanNode;
+            if (scanNode.isBeDelegationEnabled()) {
+                scanNode.buildTabletToOwnerBeMapping();
+                DelegateScanNode delegateNode = new DelegateScanNode(
+                        context.getNextNodeId(), scanNode, "DELEGATE SCAN");
+                delegateNode.setTabletToOwnerBeMapping(scanNode.getTabletToOwnerBeMapping());
+                finalScanNode = delegateNode;
+                currentExecGroup.replace(scanNode, delegateNode);
+            }
+            
+            context.getScanNodes().add(finalScanNode);
             PlanFragment fragment =
-                    new PlanFragment(context.getNextFragmentId(), scanNode, DataPartition.RANDOM);
+                    new PlanFragment(context.getNextFragmentId(), finalScanNode, DataPartition.RANDOM);
             fragment.setQueryGlobalDicts(node.getGlobalDicts());
             fragment.setQueryGlobalDictExprs(getGlobalDictsExprs(node.getGlobalDictsExpr(), context));
             fragment.setShortCircuit(optExpr.getShortCircuit());
@@ -1275,11 +1292,32 @@ public class PlanFragmentBuilder {
             deltaLakeScanNode.setLimit(node.getLimit());
             deltaLakeScanNode.setDataCacheOptions(node.getDataCacheOptions());
 
+            // Set BE delegation flag from the physical operator
+            deltaLakeScanNode.setBeDelegationEnabled(node.isBeDelegationEnabled());
+
             tupleDescriptor.computeMemLayout();
-            context.getScanNodes().add(deltaLakeScanNode);
+
+            // Create DelegateScanNode if BE delegation is enabled (same pattern as OlapScan)
+            ScanNode finalScanNode = deltaLakeScanNode;
+            
+            if (deltaLakeScanNode.isBeDelegationEnabled()) {
+                
+                // Build file-to-BE mapping for DeltaLake delegation
+                deltaLakeScanNode.buildFileToOwnerBeMapping();
+                
+                DelegateScanNode delegateNode = new DelegateScanNode(
+                        context.getNextNodeId(), deltaLakeScanNode, "DELEGATE DELTALAKE SCAN");
+                        
+                // For DeltaLake, we use the generic data unit mapping (files instead of tablets)
+                // The DelegateScanNode constructor will handle the mapping setup
+                finalScanNode = delegateNode;
+                currentExecGroup.replace(deltaLakeScanNode, delegateNode);
+            }
+
+            context.getScanNodes().add(finalScanNode);
 
             PlanFragment fragment =
-                    new PlanFragment(context.getNextFragmentId(), deltaLakeScanNode, DataPartition.RANDOM);
+                    new PlanFragment(context.getNextFragmentId(), finalScanNode, DataPartition.RANDOM);
             context.getFragments().add(fragment);
             return fragment;
         }
@@ -2900,6 +2938,12 @@ public class PlanFragmentBuilder {
         }
 
         private boolean isColocateJoin(OptExpression optExpression) {
+            // Check if this join's children actually contain delegation scans
+            if (hasDelegationScansInChildren(optExpression)) {
+                LOG.warn("[COLOCATION_DISABLED] Disabling colocation because delegation scans found in join children");
+                return false;  // Cannot use colocate join with delegation
+            }
+            
             // through the required properties type check if it is colocate join
             return optExpression.getRequiredProperties().stream().allMatch(
                     physicalPropertySet -> {
@@ -2913,7 +2957,47 @@ public class PlanFragmentBuilder {
                     });
         }
 
+        private boolean hasDelegationScansInChildren(OptExpression expr) {
+            // Check direct children for scan operators with delegation
+            for (OptExpression child : expr.getInputs()) {
+                if (hasDelegationInSubtree(child)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private boolean hasDelegationInSubtree(OptExpression expr) {
+            // Check if this is a scan operator with delegation enabled
+            if (expr.getOp() instanceof PhysicalScanOperator) {
+                PhysicalScanOperator scanOp = (PhysicalScanOperator) expr.getOp();
+                if (scanOp instanceof PhysicalOlapScanOperator) {
+                    PhysicalOlapScanOperator olapScan = (PhysicalOlapScanOperator) scanOp;
+                    // This checks if delegation was actually enabled by the rule
+                    return olapScan.isBeDelegationEnabled();
+                }
+                // Add other scan types here as delegation support expands
+            }
+            
+            // Recursively check children
+            for (OptExpression child : expr.getInputs()) {
+                if (hasDelegationInSubtree(child)) {
+                    return true;
+                }
+            }
+            
+            return false;
+        }
+
         public boolean isShuffleJoin(OptExpression optExpression) {
+            // DELEGATION_FIX: If delegation is present, treat as shuffle join
+            // This ensures proper join distribution when delegation is used
+            // TODO: Remove this check when smart delegation is implemented
+            if (hasDelegationScansInChildren(optExpression)) {
+                LOG.warn("[DELEGATION_SHUFFLE_FIX] Treating join as shuffle join due to delegation presence");
+                return true;
+            }
+            
             // through the required properties type check if it is shuffle join
             return optExpression.getRequiredProperties().stream().allMatch(
                     physicalPropertySet -> {
@@ -3769,8 +3853,16 @@ public class PlanFragmentBuilder {
                 } else if (isShuffleJoin(optExpr)) {
                     distributionMode = JoinNode.DistributionMode.SHUFFLE_HASH_BUCKET;
                 } else {
-                    Preconditions.checkState(false, "Must be colocate/bucket/replicate join");
-                    distributionMode = JoinNode.DistributionMode.COLOCATE;
+                    // DELEGATION_FIX: If we reach here with delegation, use shuffle mode
+                    // This can happen when colocation is disabled due to delegation
+                    // TODO: Remove this fallback when smart delegation is implemented
+                    if (hasDelegationScansInChildren(optExpr)) {
+                        LOG.warn("[DELEGATION_DISTRIBUTION_FIX] Using shuffle mode for delegation case");
+                        distributionMode = JoinNode.DistributionMode.SHUFFLE_HASH_BUCKET;
+                    } else {
+                        Preconditions.checkState(false, "Must be colocate/bucket/replicate join");
+                        distributionMode = JoinNode.DistributionMode.COLOCATE;
+                    }
                 }
             } else if (isShuffleJoin(optExpr)) {
                 distributionMode = JoinNode.DistributionMode.SHUFFLE_HASH_BUCKET;

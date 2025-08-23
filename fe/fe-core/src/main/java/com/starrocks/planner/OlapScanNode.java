@@ -85,6 +85,7 @@ import com.starrocks.lake.LakeTablet;
 import com.starrocks.persist.ColumnIdExpr;
 import com.starrocks.qe.ConnectContext;
 import com.starrocks.rowstore.RowStoreUtils;
+import com.starrocks.server.CacheDirectoryMgr;
 import com.starrocks.server.GlobalStateMgr;
 import com.starrocks.server.RunMode;
 import com.starrocks.server.WarehouseManager;
@@ -195,7 +196,7 @@ public class OlapScanNode extends ScanNode {
 
     private VectorSearchOptions vectorSearchOptions = new VectorSearchOptions();
 
-    private boolean calcaulatedScanRange = false;
+    private boolean calculatedScanRange = false;
 
     private long totalScanRangeBytes = 0;
 
@@ -203,11 +204,17 @@ public class OlapScanNode extends ScanNode {
     // Set just once per query.
     private boolean alreadyFoundSomeLivingCn = false;
 
+    private boolean beDelegationEnabled = false;
+
+    private Map<Long, TNetworkAddress> tabletToOwnerBeMapping = Maps.newHashMap();
+
     boolean enableTopnFilterBackPressure = false;
     long backPressureThrottleTimeUpperBound = -1;
     int backPressureMaxRounds = -1;
     long backPressureThrottleTime = -1;
     long backPressureNumRows = -1;
+
+    private String delegationExplainInfo = null;
 
     // Constructs node to scan given data files of table 'tbl'.
     // Constructs node to scan given data files of table 'tbl'.
@@ -217,8 +224,16 @@ public class OlapScanNode extends ScanNode {
     }
 
     public OlapScanNode(PlanNodeId id, TupleDescriptor desc, String planNodeName, long warehouseId) {
-        this(id, desc, planNodeName);
+        super(id, desc, planNodeName);
         this.warehouseId = warehouseId;
+        olapTable = (OlapTable) desc.getTable();
+    }
+
+    // Convenience constructor with default plan node name.
+    public OlapScanNode(PlanNodeId id, TupleDescriptor desc) {
+
+        super(id, desc, "OLAP_SCAN");
+        olapTable = (OlapTable) desc.getTable();
     }
 
     public Map<Long, Long> getScanPartitionVersions() {
@@ -344,6 +359,94 @@ public class OlapScanNode extends ScanNode {
 
     public OlapTable getOlapTable() {
         return olapTable;
+    }
+
+    public boolean isBeDelegationEnabled() {
+        return beDelegationEnabled;
+    }
+
+    public void setBeDelegationEnabled(boolean beDelegationEnabled) {
+        this.beDelegationEnabled = beDelegationEnabled;
+    }
+
+    public Map<Long, TNetworkAddress> getTabletToOwnerBeMapping() {
+        return tabletToOwnerBeMapping;
+    }
+
+    public void setTabletToOwnerBeMapping(Map<Long, TNetworkAddress> tabletToOwnerBeMapping) {
+        this.tabletToOwnerBeMapping = tabletToOwnerBeMapping;
+    }
+
+    /**
+     * Builds the tablet-to-owner BE mapping based on scan range locations and cache information.
+     * This identifies which BE should process each tablet based on:
+     * 1. Data locality (for shared-nothing storage)
+     * 2. Cache status (for shared storage)
+     * 3. BE load balancing
+     */
+    public void buildTabletToOwnerBeMapping() {
+        if (!beDelegationEnabled) {
+            return;
+        }
+
+        tabletToOwnerBeMapping.clear();
+
+        // Get cache directory info if available
+        CacheDirectoryMgr cacheDir = GlobalStateMgr.getCurrentState().getCacheDirectoryMgr();
+        Map<Long, Map<TNetworkAddress, Float>> tabletCacheInfo = cacheDir != null ? 
+            cacheDir.getAllTabletCacheInfo() : null;
+
+        // For each scan range, determine the best BE
+        for (TScanRangeLocations scanRangeLocation : result) {
+            if (scanRangeLocation.scan_range.internal_scan_range != null) {
+                long tabletId = scanRangeLocation.scan_range.internal_scan_range.tablet_id;
+                
+                // Skip if this tablet is already assigned
+                if (tabletToOwnerBeMapping.containsKey(tabletId)) {
+                    continue;
+                }
+
+                TNetworkAddress selectedBe = null;
+                float bestScore = -1;
+
+                // Check if table uses shared storage
+                boolean isSharedStorage = olapTable.isCloudNativeTableOrMaterializedView();
+
+                // Score each potential BE
+                for (TScanRangeLocation location : scanRangeLocation.locations) {
+                    float score = 0;
+                    TNetworkAddress be = location.server;
+
+                    // Factor 1: Data locality (60% weight for shared-nothing)
+                    if (!isSharedStorage && location == scanRangeLocation.locations.get(0)) {
+                        score += 0.6; // Primary replica gets locality bonus
+                    }
+
+                    // Factor 2: Cache status (60% weight for shared storage)
+                    if (isSharedStorage && tabletCacheInfo != null) {
+                        Map<TNetworkAddress, Float> cacheMap = tabletCacheInfo.get(tabletId);
+                        if (cacheMap != null && cacheMap.containsKey(be)) {
+                            score += 0.6 * cacheMap.get(be); // Cache heat score
+                        }
+                    }
+
+                    // Factor 3: BE load (40% weight)
+                    float beLoad = GlobalStateMgr.getCurrentState().getNodeMgr().getBackendLoad(be);
+                    score += 0.4 * (1 - beLoad); // Lower load is better
+
+                    // Update best BE if score is higher
+                    if (score > bestScore) {
+                        bestScore = score;
+                        selectedBe = be;
+                    }
+                }
+
+                // Assign tablet to selected BE
+                if (selectedBe != null) {
+                    tabletToOwnerBeMapping.put(tabletId, selectedBe);
+                }
+            }
+        }
     }
 
     @Override
@@ -679,10 +782,10 @@ public class OlapScanNode extends ScanNode {
             scanRangeLocations.setScan_range(scanRange);
 
             bucketSeq2locations.put(tabletId2BucketSeq.get(tabletId), scanRangeLocations);
-            if (!calcaulatedScanRange) {
+            if (!calculatedScanRange) {
                 long scanRangeSize = SizeEstimator.estimate(scanRangeLocations);
                 checkIfScanRangeNumSafe(scanRangeSize);
-                calcaulatedScanRange = true;
+                calculatedScanRange = true;
             }
 
             result.add(scanRangeLocations);
@@ -832,6 +935,27 @@ public class OlapScanNode extends ScanNode {
                 output.append(vectorSearchOptions.getExplainString(prefix));
             } else {
                 output.append(prefix).append("VECTORINDEX: OFF").append("\n");
+            }
+        }
+
+        // Add delegation information
+        if (delegationExplainInfo != null) {
+            String[] lines = delegationExplainInfo.split("\n");
+            for (String line : lines) {
+                output.append(prefix).append(line).append("\n");
+            }
+        } else if (beDelegationEnabled) {
+            output.append(prefix).append("BE DELEGATION: ENABLED\n");
+            if (detailLevel == TExplainLevel.VERBOSE) {
+                output.append(prefix).append("Storage Type: ").append(olapTable.isCloudNativeTableOrMaterializedView() ? "Shared" : "Shared-Nothing").append("\n");
+                output.append(prefix).append("Tablet Count: ").append(tabletToOwnerBeMapping.size()).append("\n");
+                if (!tabletToOwnerBeMapping.isEmpty()) {
+                    output.append(prefix).append("BE Load Statistics:\n");
+                    for (Map.Entry<Long, TNetworkAddress> entry : tabletToOwnerBeMapping.entrySet()) {
+                        output.append(prefix).append("  - BE ").append(entry.getValue().hostname)
+                              .append(":").append(entry.getValue().port).append("\n");
+                    }
+                }
             }
         }
 
@@ -1069,6 +1193,9 @@ public class OlapScanNode extends ScanNode {
             }
 
             msg.lake_scan_node.setOutput_asc_hint(sortKeyAscHint);
+            if (beDelegationEnabled) {
+                msg.lake_scan_node.setBe_delegation_enabled(true);
+            }
         } else { // If you find yourself changing this code block, see also the above code block
             msg.node_type = TPlanNodeType.OLAP_SCAN_NODE;
             msg.olap_scan_node =
@@ -1126,6 +1253,9 @@ public class OlapScanNode extends ScanNode {
             }
 
             msg.olap_scan_node.setUse_pk_index(usePkIndex);
+            if (beDelegationEnabled) {
+                msg.olap_scan_node.setBe_delegation_enabled(true);
+            }
         }
     }
 
@@ -1615,5 +1745,60 @@ public class OlapScanNode extends ScanNode {
             }
         }
         return accept;
+    }
+
+    public TupleDescriptor  getTupleDesc() {
+         // Get Super Class TupleDescriptor
+        return super.getDesc();
+    }
+
+    public OlapScanNode copy() {
+        OlapScanNode newNode = new OlapScanNode(this.id, this.desc, this.planNodeName, this.warehouseId);
+        // Copy all necessary fields
+        newNode.olapTable = this.olapTable;
+        newNode.selectedIndexId = this.selectedIndexId;
+        newNode.selectedPartitionIds = Lists.newArrayList(this.selectedPartitionIds);
+        newNode.selectedPartitionNames.addAll(this.selectedPartitionNames);
+        newNode.selectedPartitionVersions = Lists.newArrayList(this.selectedPartitionVersions);
+        newNode.scanTabletIds = Lists.newArrayList(this.scanTabletIds);
+        newNode.hintsReplicaIds = Lists.newArrayList(this.hintsReplicaIds);
+        newNode.tabletId2BucketSeq = Maps.newHashMap(this.tabletId2BucketSeq);
+        newNode.bucketExprs = Lists.newArrayList(this.bucketExprs);
+        newNode.bucketColumns = Lists.newArrayList(this.bucketColumns);
+        newNode.dictStringIdToIntIds = Maps.newHashMap(this.dictStringIdToIntIds);
+        newNode.isPreAggregation = this.isPreAggregation;
+        newNode.reasonOfPreAggregation = this.reasonOfPreAggregation;
+        newNode.selectedTabletsNum = this.selectedTabletsNum;
+        newNode.totalTabletsNum = this.totalTabletsNum;
+        newNode.selectedPartitionNum = this.selectedPartitionNum;
+        newNode.actualRows = this.actualRows;
+        newNode.isFinalized = this.isFinalized;
+        newNode.isSortedByKeyPerTablet = this.isSortedByKeyPerTablet;
+        newNode.isOutputChunkByBucket = this.isOutputChunkByBucket;
+        newNode.withoutColocateRequirement = this.withoutColocateRequirement;
+        newNode.outputAscHint = this.outputAscHint;
+        newNode.sortKeyAscHint = this.sortKeyAscHint;
+        newNode.partitionKeyAscHint = this.partitionKeyAscHint;
+        newNode.usePkIndex = this.usePkIndex;
+        newNode.gtid = this.gtid;
+        newNode.scanPartitionVersions = Maps.newHashMap(this.scanPartitionVersions);
+        newNode.vectorSearchOptions = new VectorSearchOptions();
+        if (this.vectorSearchOptions != null) {
+            newNode.vectorSearchOptions.copyFrom(this.vectorSearchOptions);
+        }
+        newNode.beDelegationEnabled = this.beDelegationEnabled;
+        newNode.tabletToOwnerBeMapping = Maps.newHashMap(this.tabletToOwnerBeMapping);
+        return newNode;
+    }
+
+    public void setExplainInfo(String info) {
+        this.delegationExplainInfo = info;
+    }
+
+    /**
+     * Get the delegation explanation information if present.
+     */
+    public String getExplainInfo() {
+        return delegationExplainInfo;
     }
 }

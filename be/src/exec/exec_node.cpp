@@ -53,6 +53,7 @@
 #include "exec/capture_version_node.h"
 #include "exec/connector_scan_node.h"
 #include "exec/cross_join_node.h"
+#include "exec/delegate_scan_node.h"
 #include "exec/dict_decode_node.h"
 #include "exec/empty_set_node.h"
 #include "exec/except_node.h"
@@ -475,6 +476,7 @@ Status ExecNode::create_vectorized_node(starrocks::RuntimeState* state, starrock
     case TPlanNodeType::SELECT_NODE:
         *node = pool->add(new SelectNode(pool, tnode, descs));
         return Status::OK();
+
     case TPlanNodeType::FILE_SCAN_NODE: {
         if (tnode.file_scan_node.__isset.enable_pipeline_load && tnode.file_scan_node.enable_pipeline_load) {
             TPlanNode new_node = tnode;
@@ -504,6 +506,9 @@ Status ExecNode::create_vectorized_node(starrocks::RuntimeState* state, starrock
         TPlanNode new_node = tnode;
         TConnectorScanNode connector_scan_node;
         connector_scan_node.connector_name = connector::Connector::HIVE;
+        LOG(WARNING) << "[DELEGATE] BREAKPOINT: Creating ConnectorScanNode with HIVE connector for node_id=" 
+                     << tnode.node_id << ", node_type=" << print_plan_node_type(tnode.node_type)
+                     << ", has_hdfs_scan_node=" << tnode.__isset.hdfs_scan_node;
         new_node.connector_scan_node = connector_scan_node;
         *node = pool->add(new ConnectorScanNode(pool, new_node, descs));
         return Status::OK();
@@ -570,6 +575,10 @@ Status ExecNode::create_vectorized_node(starrocks::RuntimeState* state, starrock
     }
     case TPlanNodeType::CAPTURE_VERSION_NODE: {
         *node = pool->add(new CaptureVersionNode(pool, tnode, descs));
+        return Status::OK();
+    }
+    case TPlanNodeType::DELEGATE_SCAN_NODE: {
+        *node = pool->add(new DelegateScanNode(pool, tnode, descs));
         return Status::OK();
     }
     default:

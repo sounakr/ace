@@ -180,6 +180,10 @@ int main(int argc, char** argv) {
         fprintf(stderr, "error read config file. \n");
         return -1;
     }
+    
+    // DELEGATION DEBUG: Log process startup mode
+    fprintf(stderr, "[DELEGATION_DEBUG] StarRocks process starting as: %s (PID: %d)\n", 
+            as_cn ? "CN (Compute Node)" : "BE (Backend)", getpid());
 
     starrocks::init_roaring_hook();
 

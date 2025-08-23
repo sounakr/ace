@@ -26,11 +26,14 @@ import com.starrocks.common.util.TimeUtils;
 import com.starrocks.lake.qe.scheduler.DefaultSharedDataWorkerProvider;
 import com.starrocks.planner.DataPartition;
 import com.starrocks.planner.DataSink;
+import com.starrocks.planner.DelegateScanNode;
 import com.starrocks.planner.PlanFragment;
 import com.starrocks.planner.PlanFragmentId;
+import com.starrocks.planner.PlanNode;
 import com.starrocks.planner.ResultSink;
 import com.starrocks.planner.ScanNode;
 import com.starrocks.planner.TableFunctionTableSink;
+import com.starrocks.qe.SessionVariableConstants.ComputationFragmentSchedulingPolicy;
 import com.starrocks.qe.scheduler.DefaultWorkerProvider;
 import com.starrocks.qe.scheduler.TFragmentInstanceFactory;
 import com.starrocks.qe.scheduler.WorkerProvider;
@@ -93,10 +96,31 @@ public class CoordinatorPreprocessor {
         this.executionDAG = ExecutionDAG.build(jobSpec);
 
         SessionVariable sessionVariable = connectContext.getSessionVariable();
+
+        // CRITICAL FIX: Check for actual DelegateScanNode presence in fragments
+        boolean hasDelegateScanNodes = checkForDelegateScanNodesInPlan(executionDAG);
+
+        // Override scheduling policy if DelegateScanNodes are present
+        ComputationFragmentSchedulingPolicy effectivePolicy = hasDelegateScanNodes ?
+                ComputationFragmentSchedulingPolicy.FORCE_CN_ONLY :
+                sessionVariable.getComputationFragmentSchedulingPolicy();
+
+        boolean effectivePreferComputeNode = sessionVariable.isPreferComputeNode() || hasDelegateScanNodes;
+
+        LOG.warn("[FORCE_CN_CHECK] Constructor plan analysis:" +
+                "\n  - hasDelegateScanNodes=" + hasDelegateScanNodes +
+                "\n  - sessionVariable.computationFragmentSchedulingPolicy=" + 
+                    sessionVariable.getComputationFragmentSchedulingPolicy() +
+                "\n  - sessionVariable.enableBeDelegation=" + sessionVariable.isEnableBeDelegation() +
+                "\n  - effectivePolicy=" + effectivePolicy +
+                "\n  - effectivePreferComputeNode=" + effectivePreferComputeNode +
+                "\n  - FORCE_CN_ONLY will be enabled? " + 
+                    (effectivePolicy == ComputationFragmentSchedulingPolicy.FORCE_CN_ONLY));
+
         this.workerProvider = workerProviderFactory.captureAvailableWorkers(
                 GlobalStateMgr.getCurrentState().getNodeMgr().getClusterInfo(),
-                sessionVariable.isPreferComputeNode(), sessionVariable.getUseComputeNodes(),
-                sessionVariable.getComputationFragmentSchedulingPolicy(), jobSpec.getWarehouseId());
+                effectivePreferComputeNode, sessionVariable.getUseComputeNodes(),
+                effectivePolicy, jobSpec.getWarehouseId());
 
         this.fragmentAssignmentStrategyFactory = new FragmentAssignmentStrategyFactory(connectContext, jobSpec, executionDAG);
 
@@ -113,10 +137,22 @@ public class CoordinatorPreprocessor {
         this.executionDAG = ExecutionDAG.build(jobSpec);
 
         SessionVariable sessionVariable = connectContext.getSessionVariable();
+
+        // CRITICAL FIX: Check for actual DelegateScanNode presence in fragments
+        boolean hasDelegateScanNodes = checkForDelegateScanNodesInPlan(executionDAG);
+
+        // Override scheduling policy if DelegateScanNodes are present
+        ComputationFragmentSchedulingPolicy effectivePolicy = hasDelegateScanNodes ?
+                ComputationFragmentSchedulingPolicy.FORCE_CN_ONLY :
+                sessionVariable.getComputationFragmentSchedulingPolicy();
+
+        boolean effectivePreferComputeNode = sessionVariable.isPreferComputeNode() || hasDelegateScanNodes;
+
+
         this.workerProvider = workerProviderFactory.captureAvailableWorkers(
                 GlobalStateMgr.getCurrentState().getNodeMgr().getClusterInfo(),
-                sessionVariable.isPreferComputeNode(), sessionVariable.getUseComputeNodes(),
-                sessionVariable.getComputationFragmentSchedulingPolicy(), jobSpec.getWarehouseId());
+                effectivePreferComputeNode, sessionVariable.getUseComputeNodes(),
+                effectivePolicy, jobSpec.getWarehouseId());
 
         Map<PlanFragmentId, PlanFragment> fragmentMap =
                 fragments.stream().collect(Collectors.toMap(PlanFragment::getFragmentId, Function.identity()));
@@ -211,10 +247,31 @@ public class CoordinatorPreprocessor {
      */
     private void resetExec() {
         SessionVariable sessionVariable = connectContext.getSessionVariable();
+
+        // CRITICAL FIX: Check for actual DelegateScanNode presence in fragments on reset
+        boolean hasDelegateScanNodes = checkForDelegateScanNodesInPlan(executionDAG);
+
+        // Override scheduling policy if DelegateScanNodes are present
+        ComputationFragmentSchedulingPolicy effectivePolicy = hasDelegateScanNodes ?
+                ComputationFragmentSchedulingPolicy.FORCE_CN_ONLY :
+                sessionVariable.getComputationFragmentSchedulingPolicy();
+
+        boolean effectivePreferComputeNode = sessionVariable.isPreferComputeNode() || hasDelegateScanNodes;
+
+        LOG.warn("[FORCE_CN_CHECK] Reset exec plan analysis:" +
+                "\n  - hasDelegateScanNodes=" + hasDelegateScanNodes +
+                "\n  - sessionVariable.computationFragmentSchedulingPolicy=" + 
+                    sessionVariable.getComputationFragmentSchedulingPolicy() +
+                "\n  - sessionVariable.enableBeDelegation=" + sessionVariable.isEnableBeDelegation() +
+                "\n  - effectivePolicy=" + effectivePolicy +
+                "\n  - effectivePreferComputeNode=" + effectivePreferComputeNode +
+                "\n  - FORCE_CN_ONLY enabled? " + 
+                    (effectivePolicy == ComputationFragmentSchedulingPolicy.FORCE_CN_ONLY));
+
         workerProvider = workerProviderFactory.captureAvailableWorkers(
                 GlobalStateMgr.getCurrentState().getNodeMgr().getClusterInfo(),
-                sessionVariable.isPreferComputeNode(), sessionVariable.getUseComputeNodes(),
-                sessionVariable.getComputationFragmentSchedulingPolicy(), jobSpec.getWarehouseId());
+                effectivePreferComputeNode, sessionVariable.getUseComputeNodes(),
+                effectivePolicy, jobSpec.getWarehouseId());
 
         jobSpec.getFragments().forEach(PlanFragment::reset);
     }
@@ -341,6 +398,45 @@ public class CoordinatorPreprocessor {
         }
 
         return resourceGroup;
+    }
+
+    /**
+     * Helper method to check for DelegateScanNodes in the execution plan.
+     * This analyzes the actual query plan fragments to detect BE delegation requirements,
+     * providing a more accurate determination than session variables alone.
+     *
+     * @param executionDAG The execution DAG containing all plan fragments
+     * @return true if any fragment contains a DelegateScanNode, false otherwise
+     */
+    private boolean checkForDelegateScanNodesInPlan(ExecutionDAG executionDAG) {
+        try {
+            LOG.warn("[FORCE_CN_CHECK] Checking for DelegateScanNodes in " + 
+                    executionDAG.getFragmentsInPreorder().size() + " fragments");
+            
+            for (ExecutionFragment execFragment : executionDAG.getFragmentsInPreorder()) {
+                PlanFragment planFragment = execFragment.getPlanFragment();
+                List<PlanNode> nodes = planFragment.collectNodes();
+                LOG.warn("[FORCE_CN_CHECK] Fragment " + planFragment.getFragmentId() + 
+                        " has " + nodes.size() + " nodes");
+                
+                for (PlanNode node : nodes) {
+                    LOG.warn("[FORCE_CN_CHECK] Fragment " + planFragment.getFragmentId() + 
+                            " node type: " + node.getClass().getSimpleName());
+                    if (node instanceof DelegateScanNode) {
+                        LOG.warn("[FORCE_CN_CHECK] Found DelegateScanNode in fragment: " +
+                                planFragment.getFragmentId() + ", SHOULD ENABLE FORCE_CN_ONLY!");
+                        return true;
+                    }
+                }
+            }
+
+            LOG.warn("[FORCE_CN_CHECK] No DelegateScanNodes found in execution plan - FORCE_CN_ONLY will NOT be enabled");
+            return false;
+
+        } catch (Exception e) {
+            // Fallback to session variable if plan analysis fails
+            return connectContext.getSessionVariable().isEnableBeScanDelegate();
+        }
     }
 
 }

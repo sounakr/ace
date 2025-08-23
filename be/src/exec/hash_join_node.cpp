@@ -152,6 +152,13 @@ Status HashJoinNode::init(const TPlanNode& tnode, RuntimeState* state) {
 }
 
 Status HashJoinNode::prepare(RuntimeState* state) {
+    LOG(WARNING) << "[HASH_JOIN_NODE_LIFECYCLE] HashJoinNode::prepare starting:"
+                 << " fragment_instance_id=" << print_id(state->fragment_instance_id())
+                 << " query_id=" << print_id(state->query_id())
+                 << " node_id=" << id()
+                 << " is_pipeline=" << (state->enable_pipeline_engine() ? "TRUE" : "FALSE")
+                 << " thread_id=" << std::this_thread::get_id();
+    
     RETURN_IF_ERROR(ExecNode::prepare(state));
 
     _build_timer = ADD_TIMER(_runtime_profile, "BuildTime");
@@ -338,6 +345,12 @@ Status HashJoinNode::open(RuntimeState* state) {
 }
 
 Status HashJoinNode::get_next(RuntimeState* state, ChunkPtr* chunk, bool* eos) {
+    LOG(WARNING) << "[PIPELINE_MODE_ERROR] HashJoinNode::get_next SHOULD NOT BE CALLED IN PIPELINE MODE!"
+                 << " This indicates mixing of pipeline and non-pipeline execution!"
+                 << " fragment_instance_id=" << print_id(state->fragment_instance_id())
+                 << " query_id=" << print_id(state->query_id())
+                 << " node_id=" << id()
+                 << " is_pipeline=" << (state->enable_pipeline_engine() ? "TRUE" : "FALSE");
     RETURN_IF_CANCELLED(state);
     SCOPED_TIMER(_runtime_profile->total_time_counter());
     ScopedTimer<MonotonicStopWatch> probe_timer(_probe_timer);

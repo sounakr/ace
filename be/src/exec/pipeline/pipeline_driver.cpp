@@ -243,6 +243,18 @@ StatusOr<DriverState> PipelineDriver::process(RuntimeState* runtime_state, int w
     size_t total_rows_moved = 0;
     int64_t time_spent = 0;
     Status return_status = Status::OK();
+    
+    LOG(WARNING) << "[PIPELINE_DRIVER_START] Starting driver execution:"
+                 << " query_id=" << print_id(runtime_state->query_id())
+                 << " fragment_instance_id=" << print_id(runtime_state->fragment_instance_id())
+                 << " driver_id=" << _driver_id
+                 << " driver_name=" << _driver_name
+                 << " operators=[";
+    for (size_t i = 0; i < _operators.size(); i++) {
+        LOG(WARNING) << "  [" << i << "]=" << _operators[i]->get_name() 
+                     << "(id=" << _operators[i]->get_id() << ")";
+    }
+    LOG(WARNING) << "] thread_id=" << std::this_thread::get_id();
     DeferOp defer([&]() {
         if (ScanOperator* scan = source_scan_operator()) {
             scan->end_driver_process(this);
@@ -310,6 +322,14 @@ StatusOr<DriverState> PipelineDriver::process(RuntimeState* runtime_state, int w
 
                 // pull chunk from current operator and push the chunk onto next
                 // operator
+                LOG(WARNING) << "[PIPELINE_DRIVER_PULL] Pulling chunk:"
+                             << " operator=" << curr_op->get_name()
+                             << " operator_id=" << curr_op->get_id()
+                             << " operator_index=" << i
+                             << " has_output=" << curr_op->has_output()
+                             << " is_finished=" << curr_op->is_finished()
+                             << " driver_id=" << _driver_id;
+                
                 StatusOr<ChunkPtr> maybe_chunk;
                 {
                     SCOPED_TIMER(curr_op->_pull_timer);
@@ -343,6 +363,14 @@ StatusOr<DriverState> PipelineDriver::process(RuntimeState* runtime_state, int w
                         maybe_chunk.value()->check_or_die();
 
                         total_rows_moved += row_num;
+                        LOG(WARNING) << "[PIPELINE_DRIVER_PUSH] Pushing chunk:"
+                                     << " to_operator=" << next_op->get_name()
+                                     << " operator_id=" << next_op->get_id()
+                                     << " operator_index=" << (i+1)
+                                     << " rows=" << row_num
+                                     << " need_input=" << next_op->need_input()
+                                     << " driver_id=" << _driver_id;
+                        
                         {
                             SCOPED_TIMER(next_op->_push_timer);
                             QUERY_TRACE_SCOPED(next_op->get_name(), "push_chunk");
@@ -371,6 +399,14 @@ StatusOr<DriverState> PipelineDriver::process(RuntimeState* runtime_state, int w
 
                 // Check curr_op finished again
                 if (curr_op->is_finished()) {
+                    LOG(WARNING) << "[PIPELINE_DRIVER_FINISH] Operator finished:"
+                                 << " operator=" << curr_op->get_name()
+                                 << " operator_id=" << curr_op->get_id()
+                                 << " operator_index=" << i
+                                 << " total_chunks=" << total_chunks_moved
+                                 << " total_rows=" << total_rows_moved
+                                 << " driver_id=" << _driver_id;
+                    
                     // TODO: need add control flag
                     if (i == 0) {
                         // For source operators

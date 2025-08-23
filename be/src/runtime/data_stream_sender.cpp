@@ -280,6 +280,30 @@ Status DataStreamSender::Channel::send_chunk_request(PTransmitChunkParams* param
 Status DataStreamSender::Channel::_do_send_chunk_rpc(PTransmitChunkParams* request, const butil::IOBuf& attachment) {
     SCOPED_TIMER(_parent->_send_request_timer);
 
+    int64_t total_rows = 0;
+    int64_t total_bytes = 0;
+    for (const auto& chunk : request->chunks()) {
+        // Extract row count from serialized data (bytes 4-7)
+        if (chunk.data().size() >= 8) {
+            const char* data = chunk.data().data();
+            uint32_t num_rows = *reinterpret_cast<const uint32_t*>(data + 4);
+            total_rows += num_rows;
+        }
+        total_bytes += chunk.data_size();
+    }
+    
+    LOG(WARNING) << "[DELEGATE_SCAN_RANGE] DataStreamSender sending chunk via BRPC:"
+                 << " dest=" << _brpc_dest_addr.hostname << ":" << _brpc_dest_addr.port
+                 << " finst_id=" << print_id(request->finst_id())
+                 << " node_id=" << request->node_id()
+                 << " sequence=" << _request_seq
+                 << " eos=" << request->eos()
+                 << " chunks=" << request->chunks_size()
+                 << " total_rows=" << total_rows
+                 << " total_bytes=" << total_bytes
+                 << " attachment_size=" << attachment.size()
+                 << " thread_id=" << std::this_thread::get_id();
+
     request->set_sequence(_request_seq);
     if (_is_transfer_chain && (_send_query_statistics_with_every_batch || request->eos())) {
         auto statistic = request->mutable_query_statistics();
@@ -291,6 +315,9 @@ Status DataStreamSender::Channel::_do_send_chunk_rpc(PTransmitChunkParams* reque
     _chunk_closure->cntl.request_attachment().append(attachment);
     _brpc_stub->transmit_chunk(&_chunk_closure->cntl, request, &_chunk_closure->result, _chunk_closure);
     _request_seq++;
+    
+    LOG(WARNING) << "[DELEGATE_SCAN_RANGE] BRPC transmit_chunk called successfully"
+                 << " sequence=" << (_request_seq - 1);
     return Status::OK();
 }
 
@@ -506,8 +533,20 @@ Status DataStreamSender::send_chunk(RuntimeState* state, Chunk* chunk) {
     SCOPED_TIMER(_profile->total_time_counter());
     uint16_t num_rows = chunk->num_rows();
     if (num_rows == 0) {
+        LOG(WARNING) << "[DELEGATE_SCAN_RANGE] DataStreamSender received empty chunk, skipping";
         return Status::OK();
     }
+    
+    LOG(WARNING) << "[DELEGATE_SCAN_RANGE] DataStreamSender::send_chunk called"
+                 << " rows=" << num_rows
+                 << " bytes=" << chunk->memory_usage()
+                 << " dest_node_id=" << _dest_node_id
+                 << " sender_id=" << _sender_id
+                 << " partition_type=" << _part_type
+                 << " num_channels=" << _channels.size()
+                 << " part_type=" << _part_type
+                 << " fragment_instance_id=" << print_id(state->fragment_instance_id())
+                 << " thread_id=" << std::this_thread::get_id();
     // Unpartition or _channel size
     if (_part_type == TPartitionType::UNPARTITIONED || _channels.size() == 1) {
         // We use sender request to avoid serialize chunk many times.

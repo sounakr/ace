@@ -180,6 +180,12 @@ Status FragmentExecutor::_prepare_fragment_ctx(const UnifiedExecPlanFragmentPara
 }
 
 Status FragmentExecutor::_prepare_workgroup(const UnifiedExecPlanFragmentParams& request) {
+    // If BE delegation is enabled, force CN-only execution
+    if (config::enable_be_delegation) {
+        // Set fragment execution to CN-only mode
+        _fragment_ctx->set_force_compute_nodes_only(true);
+    }
+
     WorkGroupPtr wg;
     if (!request.common().__isset.workgroup || request.common().workgroup.id == WorkGroup::DEFAULT_WG_ID) {
         wg = ExecEnv::GetInstance()->workgroup_manager()->get_default_workgroup();
@@ -275,22 +281,65 @@ Status FragmentExecutor::_prepare_runtime_state(ExecEnv* exec_env, const Unified
     auto* obj_pool = runtime_state->obj_pool();
     // Set up desc tbl
     DescriptorTbl* desc_tbl = nullptr;
+    
+    // DEBUG: Log descriptor table state analysis
+    LOG(WARNING) << "[DESC_TBL_DEBUG] Fragment descriptor table analysis: "
+                 << "fragment_id=" << print_id(request.fragment_instance_id())
+                 << " query_id=" << print_id(request.common().params.query_id)
+                 << " t_desc_tbl.__isset.is_cached=" << t_desc_tbl.__isset.is_cached
+                 << " t_desc_tbl.is_cached=" << (t_desc_tbl.__isset.is_cached ? t_desc_tbl.is_cached : false)
+                 << " _query_ctx=" << (void*)_query_ctx
+                 << " existing_desc_tbl=" << (void*)(_query_ctx ? _query_ctx->desc_tbl() : nullptr);
+    
     if (t_desc_tbl.__isset.is_cached) {
+        LOG(WARNING) << "[DESC_TBL_DEBUG] Descriptor table is_cached flag is SET";
+        
         if (t_desc_tbl.is_cached) {
+            LOG(WARNING) << "[DESC_TBL_DEBUG] Attempting to use CACHED descriptor table";
+            
             desc_tbl = _query_ctx->desc_tbl();
+            
+            LOG(WARNING) << "[DESC_TBL_DEBUG] Query context descriptor table lookup result: "
+                         << "desc_tbl=" << (void*)desc_tbl
+                         << " query_ctx_valid=" << (_query_ctx != nullptr)
+                         << " fragment_id=" << print_id(request.fragment_instance_id());
+            
             if (desc_tbl == nullptr) {
+                LOG(ERROR) << "[DESC_TBL_DEBUG] CRITICAL ERROR: Cached descriptor table is NULL! "
+                           << "This causes 'Query terminates prematurely' error. "
+                           << "fragment_id=" << print_id(request.fragment_instance_id())
+                           << " query_id=" << print_id(request.common().params.query_id)
+                           << " host=" << BackendOptions::get_localhost()
+                           << " _query_ctx=" << (void*)_query_ctx;
                 return Status::Cancelled("Query terminates prematurely");
             }
+            
+            LOG(WARNING) << "[DESC_TBL_DEBUG] Successfully retrieved cached descriptor table: "
+                         << "desc_tbl=" << (void*)desc_tbl;
         } else {
+            LOG(WARNING) << "[DESC_TBL_DEBUG] Creating NEW descriptor table (is_cached=false)";
+            
             RETURN_IF_ERROR(DescriptorTbl::create(runtime_state, _query_ctx->object_pool(), t_desc_tbl, &desc_tbl,
                                                   runtime_state->chunk_size()));
             _query_ctx->set_desc_tbl(desc_tbl);
+            
+            LOG(WARNING) << "[DESC_TBL_DEBUG] Created and cached new descriptor table: "
+                         << "desc_tbl=" << (void*)desc_tbl;
         }
     } else {
+        LOG(WARNING) << "[DESC_TBL_DEBUG] Creating descriptor table (is_cached flag NOT SET)";
+        
         RETURN_IF_ERROR(
                 DescriptorTbl::create(runtime_state, obj_pool, t_desc_tbl, &desc_tbl, runtime_state->chunk_size()));
+        
+        LOG(WARNING) << "[DESC_TBL_DEBUG] Created local descriptor table: "
+                     << "desc_tbl=" << (void*)desc_tbl;
     }
     runtime_state->set_desc_tbl(desc_tbl);
+    
+    LOG(WARNING) << "[DESC_TBL_DEBUG] Final descriptor table setup completed: "
+                 << "desc_tbl=" << (void*)desc_tbl
+                 << " fragment_id=" << print_id(request.fragment_instance_id());
     if (query_options.__isset.enable_spill && query_options.enable_spill) {
         RETURN_IF_ERROR(_query_ctx->init_spill_manager(query_options));
     }
@@ -504,6 +553,10 @@ Status FragmentExecutor::_prepare_exec_plan(ExecEnv* exec_env, const UnifiedExec
         auto* scan_node = down_cast<ScanNode*>(i);
         const std::vector<TScanRangeParams>& scan_ranges = request.scan_ranges_of_node(scan_node->id());
         const auto& scan_ranges_per_driver_seq = request.per_driver_seq_scan_ranges_of_node(scan_node->id());
+        
+        LOG(WARNING) << "[DELEGATE_SCAN_RANGE] BE _prepare_exec_plan: scan node " << scan_node->id() 
+                     << " has " << scan_ranges.size() << " scan ranges"
+                     << " per_driver_seq_scan_ranges: " << scan_ranges_per_driver_seq.size();
 
         // num_lanes ranges in [1,16] in default 4.
         _fragment_ctx->cache_param().num_lanes = std::min(16, std::max(1, config::query_cache_num_lanes_per_driver));
@@ -556,6 +609,11 @@ Status FragmentExecutor::_prepare_exec_plan(ExecEnv* exec_env, const UnifiedExec
                                  scan_ranges, scan_ranges_per_driver_seq, scan_node->id(), group_execution_scan_dop,
                                  _is_in_colocate_exec_group(scan_node->id()), enable_tablet_internal_parallel,
                                  tablet_internal_parallel_mode, enable_shared_scan));
+        
+        LOG(WARNING) << "[DELEGATE_SCAN_RANGE] BE morsel_queue_factory created for node " << scan_node->id()
+                     << " has_more=" << has_more_morsel
+                     << " is_shared=" << (morsel_queue_factory ? morsel_queue_factory->is_shared() : false);
+        
         morsel_queue_factory->set_has_more(has_more_morsel);
         scan_node->enable_shared_scan(enable_shared_scan && morsel_queue_factory->is_shared());
         morsel_queue_factories.emplace(scan_node->id(), std::move(morsel_queue_factory));
@@ -728,8 +786,15 @@ Status FragmentExecutor::_prepare_pipeline_driver(ExecEnv* exec_env, const Unifi
     auto exec_ops = builder.decompose_exec_node_to_pipeline(*_fragment_ctx, plan);
     // Set up sink if required
     std::unique_ptr<DataSink> datasink;
+    LOG(WARNING) << "[DELEGATE_SINK_DEBUG] Checking output_sink:"
+                 << " isset_output_sink=" << request.isset_output_sink()
+                 << " fragment_instance_id=" << print_id(request.fragment_instance_id());
     if (request.isset_output_sink()) {
         const auto& tsink = request.output_sink();
+        LOG(WARNING) << "[DELEGATE_SINK_DEBUG] Creating data sink:"
+                     << " type=" << tsink.type
+                     << " is_stream_sink=" << (tsink.type == TDataSinkType::DATA_STREAM_SINK)
+                     << " fragment_instance_id=" << print_id(request.fragment_instance_id());
         if (tsink.type == TDataSinkType::RESULT_SINK || tsink.type == TDataSinkType::OLAP_TABLE_SINK ||
             tsink.type == TDataSinkType::MULTI_OLAP_TABLE_SINK || tsink.type == TDataSinkType::MEMORY_SCRATCH_SINK ||
             tsink.type == TDataSinkType::ICEBERG_TABLE_SINK || tsink.type == TDataSinkType::HIVE_TABLE_SINK ||
@@ -863,26 +928,63 @@ Status FragmentExecutor::prepare(ExecEnv* exec_env, const TExecPlanFragmentParam
     });
 
     SCOPED_RAW_TIMER(&profiler.prepare_time);
+    
+    
     RETURN_IF_ERROR(
             GlobalEnv::GetInstance()->query_pool_mem_tracker()->check_mem_limit("Start execute plan fragment."));
     {
         SCOPED_RAW_TIMER(&profiler.prepare_query_ctx_time);
-        RETURN_IF_ERROR(_prepare_query_ctx(exec_env, request));
+        auto status = _prepare_query_ctx(exec_env, request);
+        if (!status.ok()) {
+            return status;
+        }
     }
     {
         SCOPED_RAW_TIMER(&profiler.prepare_fragment_ctx_time);
-        RETURN_IF_ERROR(_prepare_fragment_ctx(request));
+        auto status = _prepare_fragment_ctx(request);
+        if (!status.ok()) {
+            return status;
+        }
     }
     {
         SCOPED_RAW_TIMER(&profiler.prepare_runtime_state_time);
-        RETURN_IF_ERROR(_prepare_workgroup(request));
-        RETURN_IF_ERROR(_prepare_runtime_state(exec_env, request));
+        
+        auto status = _prepare_workgroup(request);
+        if (!status.ok()) {
+            return status;
+        }
+        
+        status = _prepare_runtime_state(exec_env, request);
+        if (!status.ok()) {
+            return status;
+        }
 
         auto mem_tracker = _fragment_ctx->runtime_state()->instance_mem_tracker();
         SCOPED_THREAD_LOCAL_MEM_TRACKER_SETTER(mem_tracker);
 
-        RETURN_IF_ERROR(_prepare_global_dict(request));
-        RETURN_IF_ERROR(_prepare_exec_plan(exec_env, request));
+        status = _prepare_global_dict(request);
+        if (!status.ok()) {
+            return status;
+        }
+        
+        
+        // DEBUG: Log what type of plan nodes we're actually creating
+        if (request.common().fragment.__isset.plan) {
+            const auto& plan = request.common().fragment.plan;
+            if (!plan.nodes.empty()) {
+                for (size_t i = 0; i < plan.nodes.size(); i++) {
+                    if (plan.nodes[i].node_type == TPlanNodeType::OLAP_SCAN_NODE) {
+                    }
+                    if (plan.nodes[i].node_type == TPlanNodeType::DELEGATE_SCAN_NODE) {
+                    }
+                }
+            }
+        }
+        
+        status = _prepare_exec_plan(exec_env, request);
+        if (!status.ok()) {
+            return status;
+        }
     }
     {
         SCOPED_RAW_TIMER(&profiler.prepare_pipeline_driver_time);
@@ -890,8 +992,15 @@ Status FragmentExecutor::prepare(ExecEnv* exec_env, const TExecPlanFragmentParam
         auto mem_tracker = _fragment_ctx->runtime_state()->instance_mem_tracker();
         SCOPED_THREAD_LOCAL_MEM_TRACKER_SETTER(mem_tracker);
 
-        RETURN_IF_ERROR(_prepare_pipeline_driver(exec_env, request));
-        RETURN_IF_ERROR(_prepare_stream_load_pipe(exec_env, request));
+        auto status = _prepare_pipeline_driver(exec_env, request);
+        if (!status.ok()) {
+            return status;
+        }
+        
+        status = _prepare_stream_load_pipe(exec_env, request);
+        if (!status.ok()) {
+            return status;
+        }
     }
 
     RETURN_IF_ERROR(_query_ctx->fragment_mgr()->register_ctx(request.fragment_instance_id(), _fragment_ctx));
@@ -902,6 +1011,7 @@ Status FragmentExecutor::prepare(ExecEnv* exec_env, const TExecPlanFragmentParam
 }
 
 Status FragmentExecutor::execute(ExecEnv* exec_env) {
+    
     bool prepare_success = false;
     DeferOp defer([this, &prepare_success]() {
         if (!prepare_success) {
@@ -917,14 +1027,23 @@ Status FragmentExecutor::execute(ExecEnv* exec_env) {
     {
         SCOPED_TIMER(prepare_instance_timer);
         SCOPED_TIMER(prepare_driver_timer);
+        
         _fragment_ctx->acquire_runtime_filters();
-        RETURN_IF_ERROR(_fragment_ctx->prepare_active_drivers());
+        
+        auto status = _fragment_ctx->prepare_active_drivers();
+        if (!status.ok()) {
+            return status;
+        }
     }
     prepare_success = true;
 
     DCHECK(_fragment_ctx->enable_resource_group());
     auto* executor = _wg->executors()->driver_executor();
-    RETURN_IF_ERROR(_fragment_ctx->submit_active_drivers(executor));
+    
+    auto status = _fragment_ctx->submit_active_drivers(executor);
+    if (!status.ok()) {
+        return status;
+    }
 
     return Status::OK();
 }
@@ -956,9 +1075,13 @@ Status FragmentExecutor::append_incremental_scan_ranges(ExecEnv* exec_env, const
     RuntimeState* runtime_state = fragment_ctx->runtime_state();
 
     for (const auto& [node_id, scan_ranges] : params.per_node_scan_ranges) {
+        LOG(WARNING) << "[DELEGATE_SCAN_RANGE] BE append_incremental_scan_ranges: node " << node_id 
+                     << " has " << scan_ranges.size() << " scan ranges";
+        
         if (scan_ranges.size() == 0) continue;
         auto iter = fragment_ctx->morsel_queue_factories().find(node_id);
         if (iter == fragment_ctx->morsel_queue_factories().end()) {
+            LOG(WARNING) << "[DELEGATE_SCAN_RANGE] BE node " << node_id << " not found in morsel_queue_factories";
             continue;
         }
         MorselQueueFactory* morsel_queue_factory = iter->second.get();

@@ -588,8 +588,8 @@ public class DefaultCoordinator extends Coordinator {
                 "predicted memory cost: " + getPredictedCost() + "\n" : "";
         return predict +
                 executionDAG.getFragmentsInPreorder().stream()
-                .map(ExecutionFragment::getExplainString)
-                .collect(Collectors.joining("\n"));
+                        .map(ExecutionFragment::getExplainString)
+                        .collect(Collectors.joining("\n"));
     }
 
     private void prepareProfile() {
@@ -660,6 +660,15 @@ public class DefaultCoordinator extends Coordinator {
     }
 
     private void deliverExecFragments(ScheduleOption option) throws RpcException, UserException {
+        // Log query-level fragment delivery start
+        LOG.warn("[DELEGATE_QUERY_EXECUTION] Starting fragment delivery for query: QueryId={}, TotalFragments={}, " +
+                        "DoDeploy={}, QueryType={}, Database={}",
+                DebugUtil.printId(jobSpec.getQueryId()),
+                executionDAG.getFragmentsInPreorder().size(),
+                option.doDeploy,
+                jobSpec.getQueryOptions().getQuery_type(),
+                connectContext.getDatabase());
+
         lock();
         try (Timer ignored = Tracers.watchScope(Tracers.Module.SCHEDULER, "DeployLockInternalTime")) {
             Deployer deployer =
@@ -669,6 +678,11 @@ public class DefaultCoordinator extends Coordinator {
             this.scheduler.schedule(option);
             MetricRepo.HISTO_DEPLOY_PLAN_FRAGMENTS_LATENCY.update(ignored.getTotalTime());
             queryProfile.attachExecutionProfiles(executionDAG.getExecutions());
+
+            // Log query-level fragment delivery completion
+            LOG.warn("[DELEGATE_QUERY_EXECUTION] Completed fragment delivery for query: QueryId={}, ElapsedMs={}",
+                    DebugUtil.printId(jobSpec.getQueryId()),
+                    ignored.getTotalTime());
         } finally {
             unlock();
         }

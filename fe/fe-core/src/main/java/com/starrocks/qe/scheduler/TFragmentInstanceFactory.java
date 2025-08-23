@@ -16,6 +16,7 @@ package com.starrocks.qe.scheduler;
 
 import com.google.common.base.Preconditions;
 import com.google.common.collect.Lists;
+import com.starrocks.planner.DelegateScanNode;
 import com.starrocks.planner.ExportSink;
 import com.starrocks.planner.MultiCastPlanFragment;
 import com.starrocks.planner.PlanFragment;
@@ -25,6 +26,9 @@ import com.starrocks.qe.scheduler.dag.ExecutionDAG;
 import com.starrocks.qe.scheduler.dag.ExecutionFragment;
 import com.starrocks.qe.scheduler.dag.FragmentInstance;
 import com.starrocks.qe.scheduler.dag.JobSpec;
+import com.starrocks.server.GlobalStateMgr;
+import com.starrocks.system.ComputeNode;
+import com.starrocks.system.SystemInfoService;
 import com.starrocks.thrift.InternalServiceVersion;
 import com.starrocks.thrift.TAdaptiveDopParam;
 import com.starrocks.thrift.TDescriptorTable;
@@ -37,6 +41,8 @@ import com.starrocks.thrift.TPredicateTreeParams;
 import com.starrocks.thrift.TQueryOptions;
 import com.starrocks.thrift.TQueryQueueOptions;
 import org.apache.commons.collections4.CollectionUtils;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -44,6 +50,8 @@ import java.util.HashMap;
 import java.util.List;
 
 public class TFragmentInstanceFactory {
+    private static final Logger LOG = LogManager.getLogger(TFragmentInstanceFactory.class);
+
     private final ConnectContext context;
     private final JobSpec jobSpec;
     private final ExecutionDAG executionDAG;
@@ -84,6 +92,15 @@ public class TFragmentInstanceFactory {
                                           TDescriptorTable descTable,
                                           int accTabletSinkDop,
                                           int totalTableSinkDop) {
+        // Track fragment request creation
+        boolean hasDelegateScan = instance.getExecFragment().getPlanFragment().collectNodes().stream()
+                .anyMatch(node -> node instanceof DelegateScanNode);
+
+        if (hasDelegateScan) {
+            // FIXED: Properly identify CN vs BE by checking SystemInfoService
+            boolean isCN = isComputeNode(instance.getWorkerId());
+        }
+
         TExecPlanFragmentParams result = new TExecPlanFragmentParams();
 
         toThriftFromCommonParams(result, instance.getExecFragment(), descTable, totalTableSinkDop);
@@ -140,7 +157,8 @@ public class TFragmentInstanceFactory {
 
         result.setQuery_globals(jobSpec.getQueryGlobals());
         if (isEnablePipeline) {
-            result.setQuery_options(new TQueryOptions(jobSpec.getQueryOptions()));
+            // FIX: Use deepCopy() to preserve __isset flags instead of copy constructor
+            result.setQuery_options(jobSpec.getQueryOptions().deepCopy());
         } else {
             result.setQuery_options(jobSpec.getQueryOptions());
         }
@@ -154,6 +172,7 @@ public class TFragmentInstanceFactory {
                 result.setEnable_shared_scan(sessionVariable.isEnableSharedScan());
                 result.params.setEnable_exchange_pass_through(sessionVariable.isEnableExchangePassThrough());
                 result.params.setEnable_exchange_perf(sessionVariable.isEnableExchangePerf());
+
 
                 result.setEnable_resource_group(true);
                 if (jobSpec.getResourceGroup() != null) {
@@ -184,6 +203,18 @@ public class TFragmentInstanceFactory {
                 }
             }
         }
+        
+        // CRITICAL DEBUG: Log pipeline configuration for DelegateScanNode fragments
+        // This must be done AFTER params initialization to avoid NPE
+        boolean hasDelegateScan = execFragment.getPlanFragment().collectNodes().stream()
+                .anyMatch(node -> node instanceof DelegateScanNode);
+        if (hasDelegateScan) {
+            // Query options handling removed - no longer needed after logging cleanup
+
+            // FIXED: Disable descriptor table caching for DelegateScanNode fragments
+            // Remote BEs don't have access to the originating BE's query context
+            descTable.setIs_cached(false);
+        }
     }
 
     private void toThriftForUniqueParams(TExecPlanFragmentParams result,
@@ -195,7 +226,16 @@ public class TFragmentInstanceFactory {
         boolean isEnablePipeline = jobSpec.isEnablePipeline();
         boolean isEnablePipelineTableSinkDop = isEnablePipeline && fragment.hasTableSink();
 
-        result.setBackend_num(instance.getIndexInJob());
+        // CRITICAL: Backend number assignment for fragment execution
+        int backendNum = instance.getIndexInJob();
+        result.setBackend_num(backendNum);
+        
+        // Log backend number assignment for DelegateScanNode fragments
+        boolean hasDelegateScan = execFragment.getPlanFragment().collectNodes().stream()
+                .anyMatch(node -> node instanceof DelegateScanNode);
+        if (hasDelegateScan) {
+            boolean isCN = isComputeNode(instance.getWorkerId());
+        }
         if (isEnablePipeline) {
             result.setPipeline_dop(instance.getPipelineDop());
             result.setGroup_execution_scan_dop(instance.getGroupExecutionScanDop());
@@ -238,6 +278,26 @@ public class TFragmentInstanceFactory {
             result.params.setPipeline_sink_dop(instance.getTableSinkDop());
         } else {
             result.params.setSender_id(instance.getIndexInFragment());
+        }
+    }
+    
+    /**
+     * Properly identifies if a worker is a ComputeNode by checking SystemInfoService
+     * This avoids hardcoding port numbers and uses the official CN/BE distinction
+     */
+    private boolean isComputeNode(long workerId) {
+        try {
+            // Get the SystemInfoService to check if this worker is a ComputeNode
+            SystemInfoService systemInfoService = 
+                    GlobalStateMgr.getCurrentState().getNodeMgr().getClusterInfo();
+            
+            // Use the cleaner getComputeNode method - returns null if not a CN
+            ComputeNode computeNode = systemInfoService.getComputeNode(workerId);
+            return computeNode != null;
+            
+        } catch (Exception e) {
+            LOG.warn("Failed to check if worker {} is ComputeNode: {}", workerId, e.getMessage());
+            return false; // Default to BE if check fails
         }
     }
 }

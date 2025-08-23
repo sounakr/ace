@@ -96,6 +96,16 @@ public interface WorkerProvider {
     }
 
     /**
+     * Check whether the given worker is a compute node. A compute node does not
+     * have local storage, i.e. {@link com.starrocks.system.ComputeNode#isSetStoragePath()} returns false.
+     */
+    default boolean isComputeNode(ComputeNode worker) {
+        return worker != null && !worker.isSetStoragePath();
+    }
+
+
+
+    /**
      * choose a backup worker for the given workerId, it is up to the WorkerProvider decision how to select it.
      *
      * @return -1, no available backup worker

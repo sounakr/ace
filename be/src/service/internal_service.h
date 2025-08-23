@@ -190,6 +190,9 @@ public:
                                   const PUpdateTransactionStateRequest* request,
                                   PUpdateTransactionStateResponse* response, google::protobuf::Closure* done) override;
 
+    void delegate_scan(google::protobuf::RpcController* controller, const PDelegateScanRequest* request,
+                       PDelegateScanResult* response, google::protobuf::Closure* done);
+
 private:
     void _transmit_chunk(::google::protobuf::RpcController* controller,
                          const ::starrocks::PTransmitChunkParams* request, ::starrocks::PTransmitChunkResult* response,
@@ -199,6 +202,11 @@ private:
                                   const ::starrocks::PTransmitRuntimeFilterParams* request,
                                   ::starrocks::PTransmitRuntimeFilterResult* response,
                                   ::google::protobuf::Closure* done);
+
+    void _delegate_scan(::google::protobuf::RpcController* controller,
+                        const ::starrocks::PDelegateScanRequest* request,
+                        ::starrocks::PDelegateScanResult* response,
+                        ::google::protobuf::Closure* done);
 
     void _exec_plan_fragment(google::protobuf::RpcController* controller, const PExecPlanFragmentRequest* request,
                              PExecPlanFragmentResult* result, google::protobuf::Closure* done);

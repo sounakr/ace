@@ -14,12 +14,14 @@
 
 package com.starrocks.qe.scheduler.assignment;
 
+import com.starrocks.planner.DelegateScanNode;
 import com.starrocks.planner.OlapScanNode;
 import com.starrocks.planner.ScanNode;
 import com.starrocks.planner.SchemaScanNode;
 import com.starrocks.qe.BackendSelector;
 import com.starrocks.qe.ColocatedBackendSelector;
 import com.starrocks.qe.ConnectContext;
+import com.starrocks.qe.DelegatedBackendSelector;
 import com.starrocks.qe.FragmentScanRangeAssignment;
 import com.starrocks.qe.HDFSBackendSelector;
 import com.starrocks.qe.NoopBackendSelector;
@@ -47,6 +49,15 @@ public class BackendSelectorFactory {
         SessionVariable sessionVariable = connectContext.getSessionVariable();
         FragmentScanRangeAssignment assignment = execFragment.getScanRangeAssignment();
 
+        // CRITICAL FIX: Check if FORCE_CN_ONLY is enabled
+        boolean forceCnOnly = sessionVariable.getComputationFragmentSchedulingPolicy() == 
+                com.starrocks.qe.SessionVariableConstants.ComputationFragmentSchedulingPolicy.FORCE_CN_ONLY;
+        
+        if (forceCnOnly) {
+            org.apache.logging.log4j.LogManager.getLogger(BackendSelectorFactory.class)
+                    .warn("[DELEGATE_FACTORY_DEBUG] FORCE_CN_ONLY enabled - all fragments must use CN workers");
+        }
+
         // The parameters of getScanRangeLocations may ignore, It doesn't take effect.
         int maxScanRangeLength = 0;
         if (useIncrementalScanRanges) {
@@ -58,13 +69,27 @@ public class BackendSelectorFactory {
             return new NoopBackendSelector();
         }
 
-        if (scanNode instanceof SchemaScanNode) {
+        if (scanNode instanceof DelegateScanNode) {
+            // DelegateScanNode uses specialized backend selector for CN-driven execution
+            org.apache.logging.log4j.LogManager.getLogger(BackendSelectorFactory.class)
+                    .warn("[DELEGATE_FACTORY_DEBUG] Creating DelegatedBackendSelector for scanNode: {} id={}", 
+                          scanNode.getClass().getSimpleName(), scanNode.getId());
+            return new DelegatedBackendSelector(scanNode, locations, assignment, workerProvider);
+        } else if (scanNode instanceof SchemaScanNode) {
             return new NormalBackendSelector(scanNode, locations, assignment, workerProvider, false);
         } else if (scanNode.isConnectorScanNode()) {
             return new HDFSBackendSelector(scanNode, locations, assignment, workerProvider,
                     sessionVariable.getForceScheduleLocal(),
                     sessionVariable.getHDFSBackendSelectorScanRangeShuffle(), useIncrementalScanRanges);
         } else {
+            // CRITICAL FIX: When FORCE_CN_ONLY is enabled, use DelegatedBackendSelector for ALL scan nodes
+            if (forceCnOnly) {
+                org.apache.logging.log4j.LogManager.getLogger(BackendSelectorFactory.class)
+                        .warn("[DELEGATE_FACTORY_DEBUG] FORCE_CN_ONLY: Using DelegatedBackendSelector for {} scanNode: {} id={}", 
+                              scanNode.getClass().getSimpleName(), scanNode.getClass().getSimpleName(), scanNode.getId());
+                return new DelegatedBackendSelector(scanNode, locations, assignment, workerProvider);
+            }
+            
             boolean hasColocate = execFragment.isColocated();
             boolean hasBucket = execFragment.isLocalBucketShuffleJoin();
             boolean hasReplicated = execFragment.isReplicated();

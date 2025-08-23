@@ -219,6 +219,8 @@ public class NodeMgr {
         return result;
     }
 
+
+
     public List<String> getRemovedFrontendNames() {
         return Lists.newArrayList(removedFrontends);
     }
@@ -1282,5 +1284,11 @@ public class NodeMgr {
 
     public static boolean isFeNodeNameValid(String nodeName, String host, int port) {
         return nodeName.startsWith(host + "_" + port);
+    }
+
+    public float getBackendLoad(TNetworkAddress be) {
+        // Return 1.0F if backend load is not available.
+        // Later will calculate properly and set it up.
+        return 1.0F;
     }
 }

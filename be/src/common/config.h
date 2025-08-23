@@ -1564,4 +1564,7 @@ CONF_mBool(enable_put_combinded_txn_log_parallel, "false");
 // used to control whether the metrics/ interface collects table metrics
 CONF_mBool(enable_collect_table_metrics, "true");
 CONF_mInt32(big_query_sec, "1");
+
+// Enable BE delegation mode where scan operations are delegated to BEs while other operators execute in CNs
+CONF_Bool(enable_be_delegation, "false");
 } // namespace starrocks::config

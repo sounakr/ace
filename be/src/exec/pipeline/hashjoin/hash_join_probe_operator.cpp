@@ -38,6 +38,13 @@ void HashJoinProbeOperator::close(RuntimeState* state) {
 }
 
 Status HashJoinProbeOperator::prepare(RuntimeState* state) {
+    LOG(WARNING) << "[HASH_JOIN_PROBE_LIFECYCLE] HashJoinProbeOperator::prepare starting:"
+                 << " fragment_instance_id=" << print_id(state->fragment_instance_id())
+                 << " query_id=" << print_id(state->query_id())
+                 << " operator_id=" << _id
+                 << " driver_sequence=" << _driver_sequence
+                 << " thread_id=" << std::this_thread::get_id();
+    
     RETURN_IF_ERROR(OperatorWithDependency::prepare(state));
 
     _join_builder->incr_prober();
@@ -76,6 +83,12 @@ bool HashJoinProbeOperator::is_ready() const {
 }
 
 Status HashJoinProbeOperator::push_chunk(RuntimeState* state, const ChunkPtr& chunk) {
+    LOG(WARNING) << "[HASH_JOIN_PROBE_LIFECYCLE] HashJoinProbeOperator::push_chunk:"
+                 << " chunk_rows=" << (chunk ? chunk->num_rows() : 0)
+                 << " operator_id=" << _id
+                 << " driver_sequence=" << _driver_sequence
+                 << " is_ready=" << is_ready();
+    
     RETURN_IF_ERROR(_reference_builder_hash_table_once());
     RETURN_IF_ERROR(_join_prober->push_chunk(state, std::move(const_cast<ChunkPtr&>(chunk))));
     return Status::OK();
@@ -83,7 +96,16 @@ Status HashJoinProbeOperator::push_chunk(RuntimeState* state, const ChunkPtr& ch
 
 StatusOr<ChunkPtr> HashJoinProbeOperator::pull_chunk(RuntimeState* state) {
     RETURN_IF_ERROR(_reference_builder_hash_table_once());
-    return _join_prober->pull_chunk(state);
+    auto result = _join_prober->pull_chunk(state);
+    
+    if (result.ok() && result.value()) {
+        LOG(WARNING) << "[HASH_JOIN_PROBE_LIFECYCLE] HashJoinProbeOperator::pull_chunk produced:"
+                     << " chunk_rows=" << result.value()->num_rows()
+                     << " operator_id=" << _id
+                     << " driver_sequence=" << _driver_sequence;
+    }
+    
+    return result;
 }
 
 Status HashJoinProbeOperator::set_finishing(RuntimeState* state) {
